@@ -1,0 +1,209 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO.Pipes;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using static System.Runtime.InteropServices.JavaScript.JSType;
+
+namespace LScript
+{
+    public class Tokenizer
+    {
+        private static readonly Dictionary<string, TokenType> keywords = new Dictionary<string, TokenType>()
+        {
+            { "print", TokenType.PrintLine},
+            { "if", TokenType.If},
+            { "while", TokenType.While},
+            { "def", TokenType.Def},
+            { "undef", TokenType.Undef},
+            { "random", TokenType.Random},
+        };
+        private static readonly Dictionary<string, TokenType> keySymbols = new Dictionary<string, TokenType>()
+        {
+            { "=", TokenType.Assignment},
+            { ";", TokenType.LineEnd},
+            { "+", TokenType.Plus},
+            { "-", TokenType.Minus},
+            { "*", TokenType.Multiply},
+            { "/", TokenType.Divide},
+            { "%", TokenType.Modulo},
+            { "(", TokenType.BracketOpen},
+            { ")", TokenType.BracketClose},
+            { "{", TokenType.CurlyOpen},
+            { "}", TokenType.CurlyClose},
+            { "==", TokenType.Equal},
+            { "!=", TokenType.NotEqual},
+            { ">", TokenType.Greater},
+            { "<", TokenType.Smaller},
+            { ">=", TokenType.GreaterEquals},
+            { "<=", TokenType.SmallerEquals},
+        };
+
+        private static readonly string[] keySymbolsTokens = keySymbols.Keys.OrderByDescending(k => k.Length).ToArray();
+
+        private int index_ = 0;
+        private char[] line_ = { };
+
+        public List<Token> Tokenize(string line)
+        {
+            line_ = line.ToCharArray();
+            index_ = 0;
+            List<Token> tokens = new List<Token>();
+            while (!Finished())
+            {
+                tokens.Add(GetNextToken());
+            }
+            return tokens;
+        }
+
+
+        private Token GetNextToken()
+        {
+            char c = Char();
+            while (!Finished() && c == ' ')
+            {
+                Consume();
+                c = Char();
+            }
+
+            foreach(string symbol in keySymbolsTokens)
+            {
+                if (MatchToSymbol(symbol))
+                {
+                    Consume(symbol.Length);
+                    return new Token("", keySymbols[symbol]);
+                }
+            }
+
+            if(c == '"')
+            {
+                return CreateStringToken();
+            }
+
+            string tokenString = "";
+
+            while (!Finished() && c != ' ' && !NextIsKeySymbol())
+            {
+                tokenString += c;
+                Consume();
+                c = Char();
+            }
+            return CreateToken(tokenString);
+        }
+
+        private bool NextIsKeySymbol()
+        {
+            foreach (string symbol in keySymbolsTokens)
+            {
+                if (MatchToSymbol(symbol))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool MatchToSymbol(string symbol)
+        {
+            if (index_ + symbol.Length > line_.Length) return false;
+
+            for (int i = 0; i < symbol.Length; i++)
+            {
+                if (Peek(i) != symbol[i])
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+
+        private Token CreateStringToken()
+        {
+            string result = "";
+            Consume();
+            while(!Finished() && Char() != '"')
+            {
+                result += Char();
+                Consume();
+            }
+            if(Char() != '"')
+            {
+                Console.WriteLine("Error Lexing: Expected Closing \"");
+                return new Token("", TokenType.Invalid);
+            }
+            Consume();
+            return new Token(result, TokenType.String);
+        }
+
+        private Token CreateToken(string tokenString)
+        {
+            if (string.IsNullOrEmpty(tokenString))
+            {
+                Console.WriteLine("Error Lexing: Expected Token \"");
+                return new Token("", TokenType.Invalid);
+            }
+            TokenType type;
+            if (keySymbols.TryGetValue(tokenString, out type))
+            {
+                return new Token("", type);
+            }
+            if (keywords.TryGetValue(tokenString.ToLower(), out type))
+            {
+                return new Token("", type);
+            }    
+            if (int.TryParse(tokenString, CultureInfo.InvariantCulture, out int intResult)) 
+            {
+                return new Token(intResult, TokenType.Integer);
+            }
+            if (float.TryParse(tokenString, CultureInfo.InvariantCulture, out float floatResult))
+            {
+                return new Token(floatResult, TokenType.Float);
+            }
+            if (IsBool(tokenString.ToLower(), out bool boolResult))
+            {
+                return new Token(boolResult, TokenType.Bool);
+            }
+            return new Token(tokenString, TokenType.Identifier);
+        }
+
+        private bool IsBool(string str, out bool result)
+        {
+            if(str == "true")
+            {
+                result = true;
+                return true;
+            }
+            if (str == "false")
+            {
+                result = false;
+                return true;
+            }
+            result = false;
+            return false;
+        }
+
+        private char Char()
+        {
+            if (index_ < line_.Length) return line_[index_];
+            return ' ';
+        }
+        private char Peek(int depth = 1)
+        {
+            if (index_+depth < line_.Length) return line_[index_+depth];
+            return ' ';
+        }
+
+        private void Consume(int depth = 1)
+        {
+            index_+= depth;
+        }
+
+        private bool Finished()
+        {
+            return index_ >= line_.Length;
+        }
+    }
+}
