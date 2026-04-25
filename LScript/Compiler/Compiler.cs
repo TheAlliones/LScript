@@ -12,7 +12,7 @@ namespace LScript
     {
         private List<uint> instructions_;
         private List<uint> parameter_;
-        private List<object> data_;
+        private List<uint> data_;
 
         private VariableManager variables_;
 
@@ -20,7 +20,7 @@ namespace LScript
         {
             instructions_ = new List<uint>();
             parameter_ = new List<uint>();
-            data_ = new List<object>();
+            data_ = new List<uint>();
             variables_ = new VariableManager();
         }
 
@@ -30,7 +30,6 @@ namespace LScript
             parameter_.Clear();
             data_.Clear();
             variables_.Clear();
-            InstructionBegin();
             foreach (ASTNode node in nodes)
             {
                 if (!CompileStatement(node))
@@ -39,7 +38,18 @@ namespace LScript
                 }
             }
             InstructionEnd();
-            return new Program(instructions_.ToArray(),parameter_.ToArray(),data_.ToArray());
+            return new Program(CreateInstructionArray(), data_.ToArray());
+        }
+
+        private uint[] CreateInstructionArray()
+        {
+            uint[] instructions = new uint[instructions_.Count*2];
+            for(int i = 0; i < instructions_.Count; i++)
+            {
+                instructions[i*2] = instructions_[i];
+                instructions[i*2+1] = parameter_[i];
+            }
+            return instructions;
         }
 
         private bool CompileStatement(ASTNode node)
@@ -76,13 +86,13 @@ namespace LScript
         }
         private bool CompilePrintLine(ASTNode node)
         {
-            bool compiled = CompileExpression(node.GetChild(0));
-            InstructionPrint();
+            bool compiled = CompileExpression(node.GetChild(0), out DataType type);
+            InstructionPrint(CreateOpCase(type,DataType.None));
             return compiled;
         }
         private bool CompileIf(ASTNode node)
         {
-            bool compiled = CompileExpression(node.GetChild(0));
+            bool compiled = CompileExpression(node.GetChild(0), out DataType type);
             int p = instructions_.Count;
             InstructionJumpIfNot(0);
             compiled &= CompileStatement(node.GetChild(1));
@@ -92,7 +102,7 @@ namespace LScript
         private bool CompileWhile(ASTNode node)
         {
             int p = instructions_.Count;
-            bool compiled = CompileExpression(node.GetChild(0));
+            bool compiled = CompileExpression(node.GetChild(0), out DataType type);
             int b = instructions_.Count;
             InstructionJumpIfNot(0);
             compiled &= CompileStatement(node.GetChild(1));
@@ -103,48 +113,58 @@ namespace LScript
         private bool CompileAssignment(ASTNode node)
         {
             string identifier = (string)node.data_;
-            bool compiled = CompileExpression(node.GetChild(0));
-            if (variables_.TryGetDepth(identifier, out uint depth))
+            bool compiled = CompileExpression(node.GetChild(0), out DataType type);
+            if (variables_.TryGet(identifier, out uint depth, out DataType typeVar))
             {
+                if(type != typeVar)
+                {
+                    compiled = false;
+                    Console.WriteLine("Error Compiling: Wrong Data Type For Assignment");
+                }
                 InstructionWriteVar(depth);
             }
             else
             {
-                variables_.AddVariable(identifier);
+                variables_.AddVariable(identifier,type);
                 InstructionPushVar();
             }
             return compiled;
         }
 
-        private bool CompileExpression(ASTNode node)
+        private bool CompileExpression(ASTNode node, out DataType type)
         {
             switch (node.type_)
             {
                 case ASTNodeType.Variable:
-                    return CompileVariable(node);
+                    return CompileVariable(node, out type);
                 case ASTNodeType.Integer:
-                    return CompileInteger(node);
+                    return CompileInteger(node, out type);
+                case ASTNodeType.Float:
+                    return CompileFloat(node, out type);
+                case ASTNodeType.Bool:
+                    return CompileBool(node, out type);
                 case ASTNodeType.Plus:
-                    return CompilePlus(node);
+                    return CompilePlus(node, out type);
                 case ASTNodeType.Minus:
-                    return CompileMinus(node);
+                    return CompileMinus(node, out type);
                 case ASTNodeType.Multiply:
-                    return CompileMultiply(node);
+                    return CompileMultiply(node, out type);
                 case ASTNodeType.Divide:
-                    return CompileDivide(node);
+                    return CompileDivide(node, out type);
                 case ASTNodeType.Modulo:
-                    return CompileModulo(node);
+                    return CompileModulo(node, out type);
                 case ASTNodeType.Negate:
-                    return CompileNegate(node);
+                    return CompileNegate(node, out type);
                 case ASTNodeType.Random:
-                    return CompileRandom(node);
+                    return CompileRandom(node, out type);
             }
+            type = DataType.Int;
             return false;
         }
-        private bool CompileVariable(ASTNode node)
+        private bool CompileVariable(ASTNode node, out DataType type)
         {
             string identifier = (string)node.data_;
-            if (variables_.TryGetDepth(identifier, out uint depth))
+            if (variables_.TryGet(identifier, out uint depth, out type))
             {
                 InstructionReadVar(depth);
             }
@@ -155,64 +175,100 @@ namespace LScript
             }
             return true;
         }
-        private bool CompileInteger(ASTNode node)
+        private bool CompileInteger(ASTNode node, out DataType type)
         {
-            InstructionLoadConst(node.data_);
+            InstructionLoadConst((int)node.data_);
+            type = DataType.Int;
             return true;
         }
-        private bool CompilePlus(ASTNode node)
+        private bool CompileFloat(ASTNode node, out DataType type)
         {
-            bool compiled = CompileExpression(node.GetChild(0));
-            compiled &= CompileExpression(node.GetChild(1));
-            InstructionPlus();
+            InstructionLoadConst((float)node.data_);
+            type = DataType.Float;
+            return true;
+        }
+        private bool CompileBool(ASTNode node, out DataType type)
+        {
+            InstructionLoadConst((bool)node.data_);
+            type = DataType.Bool;
+            return true;
+        }
+        private bool CompilePlus(ASTNode node, out DataType type)
+        {
+            bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
+            compiled &= CompileExpression(node.GetChild(1), out DataType t2);
+            type = CreateMathResultType(t1, t2);
+            compiled &=  type != DataType.None;
+            InstructionPlus(CreateOpCase(t1,t2));
             return compiled;
         }
-        private bool CompileMinus(ASTNode node)
+        private bool CompileMinus(ASTNode node, out DataType type)
         {
-            bool compiled = CompileExpression(node.GetChild(0));
-            compiled &= CompileExpression(node.GetChild(1));
-            InstructionMinus();
+            bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
+            compiled &= CompileExpression(node.GetChild(1), out DataType t2);
+            type = CreateMathResultType(t1, t2);
+            compiled &= type != DataType.None;
+            InstructionMinus(CreateOpCase(t1, t2));
             return compiled;
         }
-        private bool CompileMultiply(ASTNode node)
+        private bool CompileMultiply(ASTNode node, out DataType type)
         {
-            bool compiled = CompileExpression(node.GetChild(0));
-            compiled &= CompileExpression(node.GetChild(1));
-            InstructionMultiply();
+            bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
+            compiled &= CompileExpression(node.GetChild(1), out DataType t2);
+            type = CreateMathResultType(t1, t2);
+            compiled &= type != DataType.None;
+            InstructionMultiply(CreateOpCase(t1, t2));
             return compiled;
         }
-        private bool CompileDivide(ASTNode node)
+        private bool CompileDivide(ASTNode node, out DataType type)
         {
-            bool compiled = CompileExpression(node.GetChild(0));
-            compiled &= CompileExpression(node.GetChild(1));
-            InstructionDivide();
+            bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
+            compiled &= CompileExpression(node.GetChild(1), out DataType t2);
+            type = CreateMathResultType(t1, t2);
+            compiled &= type != DataType.None;
+            InstructionDivide(CreateOpCase(t1, t2));
             return compiled;
         }
-        private bool CompileModulo(ASTNode node)
+        private bool CompileModulo(ASTNode node, out DataType type)
         {
-            bool compiled = CompileExpression(node.GetChild(0));
-            compiled &= CompileExpression(node.GetChild(1));
-            InstructionModulo();
+            bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
+            compiled &= CompileExpression(node.GetChild(1), out DataType t2);
+            type = CreateMathResultType(t1, t2);
+            compiled &= type != DataType.None;
+            InstructionModulo(CreateOpCase(t1, t2));
             return compiled;
         }
-        private bool CompileNegate(ASTNode node)
+        private bool CompileNegate(ASTNode node, out DataType type)
         {
-            bool compiled = CompileExpression(node.GetChild(0));
-            InstructionNegate();
+            bool compiled = CompileExpression(node.GetChild(0),out type);
+            InstructionNegate(CreateOpCase(type,DataType.None));
             return compiled;
         }
-        private bool CompileRandom(ASTNode node)
+        private bool CompileRandom(ASTNode node, out DataType type)
         {
             InstructionRandom(100);
+            type = DataType.Int;
             return true;
         }
 
-        #region Instructions
-        private void InstructionBegin()
+        private uint CreateOpCase(DataType a, DataType b)
         {
-            instructions_.Add((uint)Instruction.End); 
-            parameter_.Add(0);
+            ushort aS = (ushort)a;
+            ushort bS = (ushort)b;
+            return ((uint)bS << 16) | aS;
         }
+        private DataType CreateMathResultType(DataType a, DataType b)
+        {
+            if ((a != DataType.Int && a != DataType.Float) || (b != DataType.Int && b != DataType.Float))
+            {
+                Console.WriteLine("Compilation Error: Invalid DataTypes For Math Operator");
+                return DataType.None;
+            }
+            if (a == b) return a;
+            return DataType.Float;
+        }
+
+        #region Instructions
         private void InstructionEnd()
         {
             instructions_.Add((uint)Instruction.End);
@@ -258,51 +314,63 @@ namespace LScript
             instructions_.Add((uint)Instruction.PtrOnStack);
             parameter_.Add(0);
         }
-        private void InstructionLoadConst(object c)
+        private void InstructionLoadConst(int c)
         {
             instructions_.Add((uint)Instruction.LoadConst);
             parameter_.Add((uint)data_.Count);
-            data_.Add(c);
+            data_.Add((uint)c);
         }
-        private void InstructionPlus()
+        private void InstructionLoadConst(float c)
+        {
+            instructions_.Add((uint)Instruction.LoadConst);
+            parameter_.Add((uint)data_.Count);
+            data_.Add(BitConverter.SingleToUInt32Bits(c));
+        }
+        private void InstructionLoadConst(bool c)
+        {
+            instructions_.Add((uint)Instruction.LoadConst);
+            parameter_.Add((uint)data_.Count);
+            data_.Add(c ? 1u : 0u);
+        }
+        private void InstructionPlus(uint opCase)
         {
             instructions_.Add((uint)Instruction.Plus);
-            parameter_.Add(0);
+            parameter_.Add(opCase);
         }
-        private void InstructionMinus()
+        private void InstructionMinus(uint opCase)
         {
             instructions_.Add((uint)Instruction.Minus);
-            parameter_.Add(0);
+            parameter_.Add(opCase);
         }
-        private void InstructionMultiply()
+        private void InstructionMultiply(uint opCase)
         {
             instructions_.Add((uint)Instruction.Multiply);
-            parameter_.Add(0);
+            parameter_.Add(opCase);
         }
-        private void InstructionDivide()
+        private void InstructionDivide(uint opCase)
         {
             instructions_.Add((uint)Instruction.Divide);
-            parameter_.Add(0);
+            parameter_.Add(opCase);
         }
-        private void InstructionModulo()
+        private void InstructionModulo(uint opCase)
         {
             instructions_.Add((uint)Instruction.Modulo);
-            parameter_.Add(0);
+            parameter_.Add(opCase);
         }
-        private void InstructionNegate()
+        private void InstructionNegate(uint opCase)
         {
             instructions_.Add((uint)Instruction.Negate);
-            parameter_.Add(0);
+            parameter_.Add(opCase);
         }
         private void InstructionRandom(uint limit)
         {
             instructions_.Add((uint)Instruction.Random);
             parameter_.Add(limit);
         }
-        private void InstructionPrint()
+        private void InstructionPrint(uint opCase)
         {
             instructions_.Add((uint)Instruction.Print);
-            parameter_.Add(0);
+            parameter_.Add(opCase);
         }
 
         #endregion

@@ -1,9 +1,10 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.Remoting;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -33,160 +34,386 @@ namespace LScript
 
     public class Interpreter
     {
-        private Random random_;
-        private Action[] instructionDefinitions_;
+        private const uint Op_Int = 1u;
+        private const uint Op_Float = 2u;
+        private const uint Op_Bool = 3u;
+        private const uint Op_Int_Int = (Op_Int << 16) | Op_Int;
+        private const uint Op_Int_Float = (Op_Float << 16) | Op_Int;
+        private const uint Op_Float_Int = (Op_Int << 16) | Op_Float;
+        private const uint Op_Float_Float = (Op_Float << 16) | Op_Float;
 
-        private object[] data_ = [];
-
+        private uint[] data_ = [];
         private uint[] instructions_ = [];
-        private uint[] parameter_ = [];
-        private uint instructionPtr_ = 0;
 
         private Stack<uint> stack_;
-        private Stack<object> dataStack_;
-        private Stack<object> variableStack_;
+        private Stack<uint> variableStack_;
+
+        private Random random_;
 
         public Interpreter()
         {
             random_ = new Random();
-            instructionDefinitions_ = new Action[]
-            {
-                End,
-                PushVar,
-                PopVar,
-                WriteVar,
-                ReadVar,
-                Jump,
-                JumpIfNot,
-                JumpStack,
-                PtrOnStack,
-                LoadConst,
-                Plus,
-                Minus,
-                Multiply,
-                Divide,
-                Modulo,
-                Negate,
-                Random,
-                Print
-            };
             stack_ = new Stack<uint>(256);
-            dataStack_ = new Stack<object>(64);
-            variableStack_ = new Stack<object>(64);
+            variableStack_ = new Stack<uint>(64);
         }
 
         public void LoadProgram(Program program)
         {
             data_ = program.data_;
             instructions_ = program.instructions_;
-            parameter_ = program.parameter_;
-            instructionPtr_ = 0;
             stack_.Reset();
-            dataStack_.Reset();
             variableStack_.Reset();
         }
 
-
         public void Run()
         {
+            uint instructionPtr = 0;
             while (true)
             {
-                instructionPtr_++;
-                uint instruction = instructions_[instructionPtr_];
+                uint instruction = instructions_[instructionPtr*2];
+                uint instructionParameter = instructions_[instructionPtr * 2+1];
+                instructionPtr++;
+
                 if (instruction == (uint)Instruction.End) break;
-                instructionDefinitions_[instruction]();
+
+                switch (instruction)
+                {
+                    case (uint)Instruction.PushVar: PushVar(ref instructionParameter); break;
+                    case (uint)Instruction.PopVar: PopVar(ref instructionParameter); break;
+                    case (uint)Instruction.WriteVar: WriteVar(ref instructionParameter); break;
+                    case (uint)Instruction.ReadVar: ReadVar(ref instructionParameter); break;
+                    case (uint)Instruction.Jump: Jump(ref instructionPtr, ref instructionParameter); break;
+                    case (uint)Instruction.JumpIfNot: JumpIfNot(ref instructionPtr, ref instructionParameter); break;
+                    case (uint)Instruction.JumpStack: JumpStack(ref instructionPtr); break;
+                    case (uint)Instruction.PtrOnStack: PtrOnStack(ref instructionPtr); break;
+                    case (uint)Instruction.LoadConst: LoadConst(ref instructionParameter); break;
+                    case (uint)Instruction.Plus: Plus(ref instructionParameter); break;
+                    case (uint)Instruction.Minus: Minus(ref instructionParameter); break;
+                    case (uint)Instruction.Multiply: Multiply(ref instructionParameter); break;
+                    case (uint)Instruction.Divide: Divide(ref instructionParameter); break;
+                    case (uint)Instruction.Modulo: Modulo(ref instructionParameter); break;
+                    case (uint)Instruction.Negate: Negate(ref instructionParameter); break;
+                    case (uint)Instruction.Random: Random(ref instructionParameter); break;
+                    case (uint)Instruction.Print: Print(ref instructionParameter); break;
+                }
             }
         }
-        
 
         #region Instructions
-        private void End()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void PushVar(ref uint parameter)
         {
-
+            variableStack_.Push(stack_.Pop());
         }
-        private void PushVar()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void PopVar(ref uint parameter)
         {
-            variableStack_.Push(dataStack_.Pop());
+            variableStack_.Pop(parameter);
         }
-        private void PopVar()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void WriteVar(ref uint parameter)
         {
-            variableStack_.Pop(parameter_[instructionPtr_]);
+            variableStack_.PeekWrite(parameter, stack_.Pop());
         }
-        private void WriteVar()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void ReadVar(ref uint parameter)
         {
-            variableStack_.PeekWrite(parameter_[instructionPtr_],dataStack_.Pop());
+            stack_.Push(variableStack_.Peek(parameter));
         }
-        private void ReadVar()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Jump(ref uint instruction, ref uint parameter)
         {
-            dataStack_.Push(variableStack_.Peek(parameter_[instructionPtr_]));
+            instruction = parameter;
         }
-        private void Jump()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void JumpIfNot(ref uint instruction, ref uint parameter)
         {
-            instructionPtr_ = parameter_[instructionPtr_] - 1;
-        }
-        private void JumpIfNot()
-        {
-            int v = (int)dataStack_.Pop();
+            uint v = stack_.Pop();
             if(v == 0)
             {
-                instructionPtr_ = parameter_[instructionPtr_] - 1;
+                instruction = parameter;
             }
         }
-        private void JumpStack()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void JumpStack(ref uint instruction)
         {
-            instructionPtr_ = stack_.Pop();
+            instruction = stack_.Pop();
         }
-        private void PtrOnStack()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void PtrOnStack(ref uint instruction)
         {
-            stack_.Push(instructionPtr_);
+            stack_.Push(instruction);
         }
-        private void LoadConst()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void LoadConst(ref uint parameter)
         {
-            uint dataAddress = parameter_[instructionPtr_];
-            dataStack_.Push(data_[dataAddress]);
+            uint dataAddress = parameter;
+            stack_.Push(data_[dataAddress]);
         }
-        private void Plus()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Plus(ref uint parameter)
         {
-            int b = (int)dataStack_.Pop();
-            int a = (int)dataStack_.Pop();
-            dataStack_.Push(a+b);
+            uint b = stack_.Pop();
+            uint a = stack_.Pop();
+
+            uint r = 0;
+
+            switch (parameter)
+            {
+                case Op_Int_Int:
+                    {
+                        r = (uint)((int)a + (int)b);
+                        break;
+                    }
+                case Op_Int_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits((int)a + BitConverter.UInt32BitsToSingle(b));
+                        break;
+                        
+                    }
+                case Op_Float_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) + BitConverter.UInt32BitsToSingle(b));
+                        break;
+                    }
+                case Op_Float_Int:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) + (int)b);
+                        break;
+                        
+                    }
+                default:
+                    {
+                        Console.WriteLine("Runtime Error: Unknown Data Operator");
+                        break;
+                    }
+            }
+            stack_.Push(r);
         }
-        private void Minus()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Minus(ref uint parameter)
         {
-            int b = (int)dataStack_.Pop();
-            int a = (int)dataStack_.Pop();
-            dataStack_.Push(a - b);
+            uint b = stack_.Pop();
+            uint a = stack_.Pop();
+
+            uint r = 0;
+
+            switch (parameter)
+            {
+                case Op_Int_Int:
+                    {
+                        r = (uint)((int)a - (int)b);
+                        break;
+                    }
+                case Op_Int_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits((int)a - BitConverter.UInt32BitsToSingle(b));
+                        break;
+
+                    }
+                case Op_Float_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) - BitConverter.UInt32BitsToSingle(b));
+                        break;
+                    }
+                case Op_Float_Int:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) - (int)b);
+                        break;
+
+                    }
+                default:
+                    {
+                        Console.WriteLine("Runtime Error: Unknown Data Operator");
+                        break;
+                    }
+            }
+            stack_.Push(r);
         }
-        private void Multiply()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Multiply(ref uint parameter)
         {
-            int b = (int)dataStack_.Pop();
-            int a = (int)dataStack_.Pop();
-            dataStack_.Push(a * b);
+            uint b = stack_.Pop();
+            uint a = stack_.Pop();
+
+            uint r = 0;
+
+            switch (parameter)
+            {
+                case Op_Int_Int:
+                    {
+                        r = (uint)((int)a * (int)b);
+                        break;
+                    }
+                case Op_Int_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits((int)a * BitConverter.UInt32BitsToSingle(b));
+                        break;
+
+                    }
+                case Op_Float_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) * BitConverter.UInt32BitsToSingle(b));
+                        break;
+                    }
+                case Op_Float_Int:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) * (int)b);
+                        break;
+
+                    }
+                default:
+                    {
+                        Console.WriteLine("Runtime Error: Unknown Data Operator");
+                        break;
+                    }
+            }
+            stack_.Push(r);
         }
-        private void Divide()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Divide(ref uint parameter)
         {
-            int b = (int)dataStack_.Pop();
-            int a = (int)dataStack_.Pop();
-            dataStack_.Push(a / b);
+            uint b = stack_.Pop();
+            uint a = stack_.Pop();
+
+            uint r = 0;
+
+            switch (parameter)
+            {
+                case Op_Int_Int:
+                    {
+                        r = (uint)((int)a / (int)b);
+                        break;
+                    }
+                case Op_Int_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits((int)a / BitConverter.UInt32BitsToSingle(b));
+                        break;
+
+                    }
+                case Op_Float_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) / BitConverter.UInt32BitsToSingle(b));
+                        break;
+                    }
+                case Op_Float_Int:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) / (int)b);
+                        break;
+
+                    }
+                default:
+                    {
+                        Console.WriteLine("Runtime Error: Unknown Data Operator");
+                        break;
+                    }
+            }
+            stack_.Push(r);
         }
-        private void Modulo()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Modulo(ref uint parameter)
         {
-            int b = (int)dataStack_.Pop();
-            int a = (int)dataStack_.Pop();
-            dataStack_.Push(a % b);
+            uint b = stack_.Pop();
+            uint a = stack_.Pop();
+
+            uint r = 0;
+
+            switch (parameter)
+            {
+                case Op_Int_Int:
+                    {
+                        r = (uint)((int)a % (int)b);
+                        break;
+                    }
+                case Op_Int_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits((int)a % BitConverter.UInt32BitsToSingle(b));
+                        break;
+
+                    }
+                case Op_Float_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) % BitConverter.UInt32BitsToSingle(b));
+                        break;
+                    }
+                case Op_Float_Int:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(BitConverter.UInt32BitsToSingle(a) % (int)b);
+                        break;
+
+                    }
+                default:
+                    {
+                        Console.WriteLine("Runtime Error: Unknown Data Operator");
+                        break;
+                    }
+            }
+            stack_.Push(r);
         }
-        private void Negate()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Negate(ref uint parameter)
         {
-            int a = (int)dataStack_.Pop();
-            dataStack_.Push(-a);
+            uint a = stack_.Pop();
+
+            uint r = 0;
+            switch (parameter)
+            {
+                case Op_Int:
+                    {
+                        r = (uint)(-(int)a);
+                        break;
+                    }
+                case Op_Float:
+                    {
+                        r = BitConverter.SingleToUInt32Bits(-BitConverter.UInt32BitsToSingle(a));
+                        break;
+                    }
+                case Op_Bool:
+                    {
+                        r = a > 0u ? 0u : 1u;
+                        break;
+                    }
+                default:
+                    {
+                        Console.WriteLine("Error: Unknown Data Operator");
+                        break;
+                    }
+            }
+
+            stack_.Push(r);
         }
-        private void Random()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Random(ref uint parameter)
         {
-            dataStack_.Push(random_.Next(0, (int)parameter_[instructionPtr_]));
+            stack_.Push((uint)random_.Next(0, (int)parameter));
         }
-        private void Print()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Print(ref uint parameter)
         {
-            Console.WriteLine(dataStack_.Pop());
+            switch (parameter)
+            {
+                case Op_Int:
+                    {
+                        Console.WriteLine(((int)stack_.Pop()));
+                        break;
+                    }
+                case Op_Float:
+                    {
+                        Console.WriteLine(BitConverter.UInt32BitsToSingle(stack_.Pop()).ToString("G", CultureInfo.InvariantCulture));
+                        break;
+                    }
+                case Op_Bool:
+                    {
+                        Console.WriteLine(stack_.Pop()>0 ? "true" : "false"); 
+                        break;
+                    }
+                default:
+                    {
+                        Console.WriteLine("Runtime Error: Unknown String Conversion");
+                        break;
+                    }
+            }
+
         }
 
         #endregion

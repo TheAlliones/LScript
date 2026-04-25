@@ -9,13 +9,11 @@ namespace LScript
     public class Program
     {
         public readonly uint[] instructions_;
-        public readonly uint[] parameter_;
-        public readonly object[] data_;
+        public readonly uint[] data_;
 
-        public Program(uint[] instructions, uint[] parameter, object[] data)
+        public Program(uint[] instructions, uint[] data)
         {
             instructions_ = instructions;
-            parameter_ = parameter;
             data_ = data;
         }
     }

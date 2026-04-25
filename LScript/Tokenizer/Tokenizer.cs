@@ -51,6 +51,7 @@ namespace LScript
             line_ = line.ToCharArray();
             index_ = 0;
             List<Token> tokens = new List<Token>();
+            RemoveWhiteSpaces();
             while (!Finished())
             {
                 tokens.Add(GetNextToken());
@@ -61,18 +62,13 @@ namespace LScript
 
         private Token GetNextToken()
         {
-            char c = Char();
-            while (!Finished() && c == ' ')
-            {
-                Consume();
-                c = Char();
-            }
-
+            char c = Get();
             foreach(string symbol in keySymbolsTokens)
             {
                 if (MatchToSymbol(symbol))
                 {
                     Consume(symbol.Length);
+                    RemoveWhiteSpaces();
                     return new Token("", keySymbols[symbol]);
                 }
             }
@@ -88,8 +84,9 @@ namespace LScript
             {
                 tokenString += c;
                 Consume();
-                c = Char();
+                c = Get();
             }
+            RemoveWhiteSpaces();
             return CreateToken(tokenString);
         }
 
@@ -124,17 +121,18 @@ namespace LScript
         {
             string result = "";
             Consume();
-            while(!Finished() && Char() != '"')
+            while(!Finished() && Get() != '"')
             {
-                result += Char();
+                result += Get();
                 Consume();
             }
-            if(Char() != '"')
+            if(Get() != '"')
             {
                 Console.WriteLine("Error Lexing: Expected Closing \"");
                 return new Token("", TokenType.Invalid);
             }
             Consume();
+            RemoveWhiteSpaces();
             return new Token(result, TokenType.String);
         }
 
@@ -142,7 +140,7 @@ namespace LScript
         {
             if (string.IsNullOrEmpty(tokenString))
             {
-                Console.WriteLine("Error Lexing: Expected Token \"");
+                Console.WriteLine("Error Lexing: Expected Token ");
                 return new Token("", TokenType.Invalid);
             }
             TokenType type;
@@ -169,6 +167,16 @@ namespace LScript
             return new Token(tokenString, TokenType.Identifier);
         }
 
+        private void RemoveWhiteSpaces()
+        {
+            char c = Get();
+            while (!Finished() && c == ' ')
+            {
+                Consume();
+                c = Get();
+            }
+        }
+
         private bool IsBool(string str, out bool result)
         {
             if(str == "true")
@@ -185,7 +193,7 @@ namespace LScript
             return false;
         }
 
-        private char Char()
+        private char Get()
         {
             if (index_ < line_.Length) return line_[index_];
             return ' ';

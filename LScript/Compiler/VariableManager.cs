@@ -6,24 +6,32 @@ using System.Threading.Tasks;
 
 namespace LScript
 {
+    public enum DataType
+    {
+        None,
+        Int,
+        Float,
+        Bool,
+    }
+
     public class VariableManager
     {
-        private Dictionary<string, uint> varDic_;
+        private Dictionary<string, (uint depth, DataType type)> varDic_;
         private Dictionary<uint, List<string>> scopeDic_;
         private uint counter_;
         private uint scopeDepth_;
 
         public VariableManager() 
         {
-            varDic_ = new Dictionary<string, uint>();
+            varDic_ = new Dictionary<string, (uint depth, DataType type)>();
             scopeDic_ = new Dictionary<uint, List<string>>();
             counter_ = 0;
             scopeDepth_ = 0;
         }
 
-        public void AddVariable(string identifier)
+        public void AddVariable(string identifier, DataType type)
         {
-            varDic_[identifier] = counter_;
+            varDic_[identifier] = (counter_,type);
             counter_++;
 
             if(scopeDepth_ > 0)
@@ -32,14 +40,16 @@ namespace LScript
             }
         }
 
-        public bool TryGetDepth(string identifier, out uint depth)
+        public bool TryGet(string identifier, out uint depth, out DataType type)
         {
-            if(varDic_.TryGetValue((identifier), out uint d))
+            if(varDic_.TryGetValue((identifier), out (uint depth, DataType type) v))
             {
-                depth = counter_ - d;
+                depth = counter_ - v.depth;
+                type = v.type;
                 return true;
             }
             depth = 0;
+            type = DataType.Int;
             return false;
         }
 
