@@ -29,13 +29,17 @@ namespace LScript
         CurlyOpen,
         CurlyClose,
         Def,
-        Undef,
         Random,
         Equal,
         NotEqual,
         Greater,
-        Smaller,
         GreaterEquals,
-        SmallerEquals
+        Lesser,
+        LesserEquals,
+        And,
+        Or,
+        IntegerType,
+        FloatType,
+        BoolType
     }
 }

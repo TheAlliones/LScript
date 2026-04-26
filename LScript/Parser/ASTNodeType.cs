@@ -8,32 +8,36 @@ namespace LScript
 {
     public enum ASTNodeType
     {
-        Invalid, //
-        Integer, //
-        Plus, //
-        Multiply, //
-        Minus, //
-        Divide, //
-        Modulo, //
-        Greater, 
-        Smaller,
+        Invalid,
+        Integer,
+        Plus,
+        Multiply,
+        Minus,
+        Divide,
+        Modulo,
+        Greater,
+        Lesser,
         Equal,
         NotEqual,
-        GreaterEquals,
-        SmallerEquals,
-        Print, //
-        If, //
-        Block, //
-        Def,
-        Undef,
-        Function,
-        Assignment, //
-        While, //
+        GreaterEqual,
+        LesserEqual,
+        And,
+        Or,
+        Print,
+        If,
+        Block,
+        Assignment,
+        While,
         Negate,
         Float,
         Bool,
+        Variable,
+        Random,
+        CastInt,
+        CastFloat,
+        CastBool,
+        Def,
+        Function,
         String,
-        Variable,//
-        Random //
     }
 }

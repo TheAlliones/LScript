@@ -37,10 +37,6 @@ namespace LScript
             {
                 return ParseDef();
             }
-            if (Get().type_ == TokenType.Undef)
-            {
-                return ParseUndef();
-            }
             if (Get().type_ == TokenType.Identifier && Peek().type_ == TokenType.BracketOpen && Peek(2).type_ == TokenType.BracketClose)
             {
                 return ParseFunction();
@@ -96,16 +92,6 @@ namespace LScript
             if (statement == null) return null;
 
             return new ASTNode(ASTNodeType.Def,identifier,[statement]);
-        }
-        private ASTNode? ParseUndef()
-        {
-            Consume();
-            if (Get().type_ != TokenType.Identifier) return ParseError("Expected Identifier For Undef");
-            string identifier = (string)Get().value_;
-            Consume();
-            if (Get().type_ != TokenType.LineEnd) return ParseError("Expected Line End");
-            Consume();
-            return new ASTNode(ASTNodeType.Undef, identifier, null);
         }
         private ASTNode? ParseFunction()
         {
@@ -167,17 +153,19 @@ namespace LScript
         }
 
         private static readonly Dictionary<TokenType, int> operators = new Dictionary<TokenType, int>()  {
-                { TokenType.Equal, 0},
-                { TokenType.NotEqual, 0},
-                { TokenType.Greater, 0},
-                { TokenType.GreaterEquals, 0},
-                { TokenType.Smaller, 0},
-                { TokenType.SmallerEquals, 0},
-                { TokenType.Plus, 1},
-                { TokenType.Minus, 1},
-                { TokenType.Multiply, 2},
-                { TokenType.Divide, 2},
-                { TokenType.Modulo, 2},
+                { TokenType.Or, 0},
+                { TokenType.And, 1},
+                { TokenType.Equal, 2},
+                { TokenType.NotEqual, 2},
+                { TokenType.Greater, 2},
+                { TokenType.GreaterEquals, 2},
+                { TokenType.Lesser, 2},
+                { TokenType.LesserEquals, 2},
+                { TokenType.Plus, 3},
+                { TokenType.Minus, 3},
+                { TokenType.Multiply, 4},
+                { TokenType.Divide, 4},
+                { TokenType.Modulo, 4},
         };
         private ASTNode? ParseExpression(int minPrecedence = 0)
         {
@@ -234,6 +222,18 @@ namespace LScript
             if (Get().type_ == TokenType.Random)
             {
                 return ParseRandom();
+            }
+            if (Get().type_ == TokenType.IntegerType)
+            {
+                return ParseCastInt();
+            }
+            if (Get().type_ == TokenType.FloatType)
+            {
+                return ParseCastFloat();
+            }
+            if (Get().type_ == TokenType.BoolType)
+            {
+                return ParseCastBool();
             }
             if (Get().type_ == TokenType.BracketOpen)
             {
@@ -303,6 +303,27 @@ namespace LScript
             Consume();
             return new ASTNode(ASTNodeType.Random, 0, []);
         }
+        private ASTNode? ParseCastInt()
+        {
+            Consume();
+            ASTNode? expression = ParseSingleExpression();
+            if (expression == null) return null;
+            return new ASTNode(ASTNodeType.CastInt, 0, [expression]);
+        }
+        private ASTNode? ParseCastFloat()
+        {
+            Consume();
+            ASTNode? expression = ParseSingleExpression();
+            if (expression == null) return null;
+            return new ASTNode(ASTNodeType.CastFloat, 0, [expression]);
+        }
+        private ASTNode? ParseCastBool()
+        {
+            Consume();
+            ASTNode? expression = ParseSingleExpression();
+            if (expression == null) return null;
+            return new ASTNode(ASTNodeType.CastBool, 0, [expression]);
+        }
 
         private ASTNode? ConstructOperatorExpression(TokenType type, ASTNode left, ASTNode right)
         {
@@ -317,9 +338,12 @@ namespace LScript
                 case TokenType.Equal: return new ASTNode(ASTNodeType.Equal, 0, [left, right]);
                 case TokenType.NotEqual: return new ASTNode(ASTNodeType.NotEqual, 0, [left, right]);
                 case TokenType.Greater: return new ASTNode(ASTNodeType.Greater, 0, [left, right]);
-                case TokenType.GreaterEquals: return new ASTNode(ASTNodeType.GreaterEquals, 0, [left, right]);
-                case TokenType.Smaller: return new ASTNode(ASTNodeType.Smaller, 0, [left, right]);
-                case TokenType.SmallerEquals: return new ASTNode(ASTNodeType.SmallerEquals, 0, [left, right]);
+                case TokenType.GreaterEquals: return new ASTNode(ASTNodeType.GreaterEqual, 0, [left, right]);
+                case TokenType.Lesser: return new ASTNode(ASTNodeType.Lesser, 0, [left, right]);
+                case TokenType.LesserEquals: return new ASTNode(ASTNodeType.LesserEqual, 0, [left, right]);
+
+                case TokenType.And: return new ASTNode(ASTNodeType.And, 0, [left, right]);
+                case TokenType.Or: return new ASTNode(ASTNodeType.Or, 0, [left, right]);
             }
             return ParseError("Unknow Operator");
         }

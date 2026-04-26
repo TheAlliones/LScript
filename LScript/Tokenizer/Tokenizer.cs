@@ -17,8 +17,10 @@ namespace LScript
             { "if", TokenType.If},
             { "while", TokenType.While},
             { "def", TokenType.Def},
-            { "undef", TokenType.Undef},
             { "random", TokenType.Random},
+            { "int", TokenType.IntegerType},
+            { "float", TokenType.FloatType},
+            { "bool", TokenType.BoolType},
         };
         private static readonly Dictionary<string, TokenType> keySymbols = new Dictionary<string, TokenType>()
         {
@@ -36,9 +38,11 @@ namespace LScript
             { "==", TokenType.Equal},
             { "!=", TokenType.NotEqual},
             { ">", TokenType.Greater},
-            { "<", TokenType.Smaller},
+            { "<", TokenType.Lesser},
             { ">=", TokenType.GreaterEquals},
-            { "<=", TokenType.SmallerEquals},
+            { "<=", TokenType.LesserEquals},
+            { "&&", TokenType.And},
+            { "||", TokenType.Or},
         };
 
         private static readonly string[] keySymbolsTokens = keySymbols.Keys.OrderByDescending(k => k.Length).ToArray();
