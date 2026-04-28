@@ -13,33 +13,37 @@ namespace LScript
     {
         private List<uint> instructions_;
         private List<uint> parameter_;
-        private List<uint> data_;
-
-        private VariableManager variables_;
+        private DataManager dataManager_;
 
         public Compiler() 
         {
             instructions_ = new List<uint>();
             parameter_ = new List<uint>();
-            data_ = new List<uint>();
-            variables_ = new VariableManager();
+            dataManager_ = new DataManager();
         }
 
-        public Program? Compile(List<ASTNode> nodes)
+        public uint[]? Compile(List<ASTNode> nodes)
         {
             instructions_.Clear();
             parameter_.Clear();
-            data_.Clear();
-            variables_.Clear();
+            dataManager_.Clear();
+            InstructionLoadConst(2);
+            InstructionJump(0);
+            InstructionEnd();
             foreach (ASTNode node in nodes)
             {
-                if (!CompileStatement(node))
+                if (!CompileTopLevel(node))
                 {
                     return null;
                 }
             }
-            InstructionEnd();
-            return new Program(CreateInstructionArray(), data_.ToArray());
+            if(!dataManager_.TryGetFunction("Main", [],out uint entryPoint))
+            {
+                Console.WriteLine("Error Compiling: No Entry Point Found");
+                return null;
+            } 
+            parameter_[1] = entryPoint;
+            return CreateInstructionArray();
         }
 
         private uint[] CreateInstructionArray()
@@ -53,12 +57,54 @@ namespace LScript
             return instructions;
         }
 
+        private bool CompileTopLevel(ASTNode node)
+        {
+            switch (node.type_)
+            {
+                case ASTNodeType.Def:
+                    return CompileDef(node);
+            }
+            return false;
+        }
+
+
+        private bool CompileDef(ASTNode node)
+        {
+            string identifier = (string)node.data_;
+            DataType[] paramTypes = ((List<DataType>)node.GetChild(0).data_).ToArray();
+            string[] paramIdents = ((List<string>)node.GetChild(1).data_).ToArray();
+            if(dataManager_.TryGetFunction(identifier,paramTypes,out uint pos))
+            {
+                Console.WriteLine("Error Compiling: Function With Same Signatur Is Already Defined");
+                return false;
+            }
+            dataManager_.AddFunction(identifier,paramTypes, (uint)instructions_.Count());
+            bool compiled = true;
+            dataManager_.IncreaseScope();
+            for(int i = paramTypes.Length-1; i >= 0; i--)
+            {
+                dataManager_.AddVariable(paramIdents[i], paramTypes[i]);
+                InstructionPushVar();
+            }
+            for(int i = 2; i < node.children_.Length; i++)
+            {
+                compiled &= CompileStatement(node.GetChild(i));
+            }
+            uint count = dataManager_.DecreaseScope();
+            InstructionPopVar(count);
+            InstructionJumpStack();
+            return compiled;
+        }
+
+
         private bool CompileStatement(ASTNode node)
         {
             switch (node.type_)
             {
                 case ASTNodeType.Block:
                     return CompileBlock(node);
+                case ASTNodeType.Function:
+                    return CompileFunction(node);
                 case ASTNodeType.Print:
                     return CompilePrintLine(node);
                 case ASTNodeType.If:
@@ -75,16 +121,38 @@ namespace LScript
             bool compiled = true;
             if (node.children_ != null)
             {
-                variables_.IncreaseScope();
+                dataManager_.IncreaseScope();
                 foreach (ASTNode statement in node.children_)
                 {
                     compiled &= CompileStatement(statement);
                 }
-                uint count  = variables_.DecreaseScope();
+                uint count  = dataManager_.DecreaseScope();
                 InstructionPopVar(count);
             }
             return compiled;
         }
+
+        private bool CompileFunction(ASTNode node)
+        {
+            bool compiled = true;
+            List<DataType> p = new List<DataType> ();
+            int b = instructions_.Count;
+            InstructionLoadConst(0);
+            foreach (ASTNode expression in node.children_)
+            {
+                compiled &= CompileExpression(expression, out DataType d);
+                p.Add(d);
+            }
+            if (!dataManager_.TryGetFunction((string)node.data_, p.ToArray(),out uint instructionAdr))
+            {
+                Console.WriteLine("Error Compiling: Unknow Function");
+                return false;
+            }
+            InstructionJump(instructionAdr);
+            parameter_[b] = (uint)instructions_.Count;
+            return compiled;
+        }
+
         private bool CompilePrintLine(ASTNode node)
         {
             bool compiled = CompileExpression(node.GetChild(0), out DataType type);
@@ -115,7 +183,7 @@ namespace LScript
         {
             string identifier = (string)node.data_;
             bool compiled = CompileExpression(node.GetChild(0), out DataType type);
-            if (variables_.TryGet(identifier, out uint depth, out DataType typeVar))
+            if (dataManager_.TryGetVariable(identifier, out uint depth, out DataType typeVar))
             {
                 if(type != typeVar)
                 {
@@ -126,7 +194,7 @@ namespace LScript
             }
             else
             {
-                variables_.AddVariable(identifier,type);
+                dataManager_.AddVariable(identifier,type);
                 InstructionPushVar();
             }
             return compiled;
@@ -187,7 +255,7 @@ namespace LScript
         private bool CompileVariable(ASTNode node, out DataType type)
         {
             string identifier = (string)node.data_;
-            if (variables_.TryGet(identifier, out uint depth, out type))
+            if (dataManager_.TryGetVariable(identifier, out uint depth, out type))
             {
                 InstructionReadVar(depth);
             }
@@ -601,28 +669,21 @@ namespace LScript
             instructions_.Add((uint)Instruction.JumpStack);
             parameter_.Add(0);
         }
-        private void InstructionPtrOnStack()
-        {
-            instructions_.Add((uint)Instruction.PtrOnStack);
-            parameter_.Add(0);
-        }
         private void InstructionLoadConst(int c)
         {
             instructions_.Add((uint)Instruction.LoadConst);
-            parameter_.Add((uint)data_.Count);
-            data_.Add((uint)c);
+            parameter_.Add((uint)c);
+
         }
         private void InstructionLoadConst(float c)
         {
             instructions_.Add((uint)Instruction.LoadConst);
-            parameter_.Add((uint)data_.Count);
-            data_.Add(BitConverter.SingleToUInt32Bits(c));
+            parameter_.Add(BitConverter.SingleToUInt32Bits(c));
         }
         private void InstructionLoadConst(bool c)
         {
             instructions_.Add((uint)Instruction.LoadConst);
-            parameter_.Add((uint)data_.Count);
-            data_.Add(c ? 1u : 0u);
+            parameter_.Add(c ? 1u : 0u);
         }
         private void InstructionPlus(DataType type)
         {

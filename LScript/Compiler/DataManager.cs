@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -14,17 +16,44 @@ namespace LScript
         Bool,
     }
 
-    public class VariableManager
+    public class FunctionKeyComparer : IEqualityComparer<(string, DataType[])>
+    {
+        public bool Equals((string, DataType[]) x, (string, DataType[]) y)
+        {
+            return x.Item1 == y.Item1 && DataMatch(x.Item2, y.Item2);
+        }
+        private bool DataMatch(DataType[] x, DataType[] y)
+        {
+            if(x.Length != y.Length) return false;
+            for(int i = 0; i < x.Length; i++)
+            {
+                if (x[i] != y[i]) return false;
+            }
+            return true;
+        }
+
+        public int GetHashCode([DisallowNull] (string, DataType[]) obj)
+        {
+            int hash = obj.Item1.GetHashCode();
+            foreach (var t in obj.Item2)
+                hash = HashCode.Combine(hash, t);
+            return hash;
+        }
+    }
+
+    public class DataManager
     {
         private Dictionary<string, (uint depth, DataType type)> varDic_;
         private Dictionary<uint, List<string>> scopeDic_;
+        private Dictionary<(string n, DataType[] p), uint> functionDic_;
         private uint counter_;
         private uint scopeDepth_;
 
-        public VariableManager() 
+        public DataManager() 
         {
             varDic_ = new Dictionary<string, (uint depth, DataType type)>();
             scopeDic_ = new Dictionary<uint, List<string>>();
+            functionDic_ = new Dictionary<(string n, DataType[] p), uint>(new FunctionKeyComparer());
             counter_ = 0;
             scopeDepth_ = 0;
         }
@@ -40,9 +69,14 @@ namespace LScript
             }
         }
 
-        public bool TryGet(string identifier, out uint depth, out DataType type)
+        public void AddFunction(string identifier, DataType[] p, uint instructionPosition)
         {
-            if(varDic_.TryGetValue((identifier), out (uint depth, DataType type) v))
+            functionDic_[(identifier, p)] = instructionPosition;
+        }
+
+        public bool TryGetVariable(string identifier, out uint depth, out DataType type)
+        {
+            if(varDic_.TryGetValue(identifier, out (uint depth, DataType type) v))
             {
                 depth = counter_ - v.depth;
                 type = v.type;
@@ -52,11 +86,20 @@ namespace LScript
             type = DataType.Int;
             return false;
         }
+        public bool TryGetFunction(string identifier, DataType[] p, out uint instructionPosition)
+        {
+            if (functionDic_.TryGetValue((identifier, p), out instructionPosition))
+            {
+                return true;
+            }
+            return false;
+        }
 
         public void Clear()
         {
             varDic_.Clear();
             scopeDic_.Clear();
+            functionDic_.Clear();
             counter_ = 0;
             scopeDepth_ = 0;
         }

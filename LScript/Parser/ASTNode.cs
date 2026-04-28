@@ -13,9 +13,9 @@ namespace LScript
     {
         public readonly ASTNodeType type_;
         public readonly object data_;
-        public readonly ASTNode[]? children_;
+        public readonly ASTNode[] children_;
 
-        public ASTNode(ASTNodeType type, object data, ASTNode[]? children)
+        public ASTNode(ASTNodeType type, object data, ASTNode[] children)
         {
             type_ = type;
             data_ = data;
@@ -28,13 +28,13 @@ namespace LScript
             if(children_ == null)
             {
                 Console.WriteLine("Error Parsing: Expected Child Of Node");
-                return new ASTNode(ASTNodeType.Invalid,0,null);
+                return new ASTNode(ASTNodeType.Invalid,0,[]);
             }
             if(index < children_.Length)
             {
                 return children_[index];
             }
-            return new ASTNode(ASTNodeType.Invalid, 0, null);
+            return new ASTNode(ASTNodeType.Invalid, 0, []);
         }
     }
 }

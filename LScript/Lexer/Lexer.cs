@@ -9,7 +9,7 @@ using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace LScript
 {
-    public class Tokenizer
+    public class Lexer
     {
         private static readonly Dictionary<string, TokenType> keywords = new Dictionary<string, TokenType>()
         {
@@ -26,6 +26,7 @@ namespace LScript
         {
             { "=", TokenType.Assignment},
             { ";", TokenType.LineEnd},
+            { ",", TokenType.Comma},
             { "+", TokenType.Plus},
             { "-", TokenType.Minus},
             { "*", TokenType.Multiply},

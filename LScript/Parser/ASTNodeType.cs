@@ -9,6 +9,7 @@ namespace LScript
     public enum ASTNodeType
     {
         Invalid,
+        Data,
         Integer,
         Plus,
         Multiply,
@@ -38,6 +39,6 @@ namespace LScript
         CastBool,
         Def,
         Function,
-        String,
+        String, // TODO: Reimplement String
     }
 }

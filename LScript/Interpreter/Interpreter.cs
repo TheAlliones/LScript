@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
@@ -20,7 +21,6 @@ namespace LScript
         Jump,
         JumpIfNot,
         JumpStack,
-        PtrOnStack,
         LoadConst,
         PlusF,
         PlusI,
@@ -63,7 +63,6 @@ namespace LScript
 
     public sealed class Interpreter
     {
-        private uint[] data_ = [];
         private uint[] instructions_ = [];
 
         private uint[] stack_;
@@ -76,16 +75,15 @@ namespace LScript
         public Interpreter()
         {
             random_ = new Random();
-            stack_ = new uint[256];
+            stack_ = new uint[1024];
             stackPtr_ = 0;
-            variableStack_ = new uint[64];
+            variableStack_ = new uint[256];
             variableStackPtr_ = 0;
         }
 
-        public void LoadProgram(Program program)
+        public void LoadProgram(uint[] instructions)
         {
-            data_ = program.data_;
-            instructions_ = program.instructions_;
+            instructions_ = instructions;
             stackPtr_ = 0;
             variableStackPtr_ = 0;
         }
@@ -110,7 +108,6 @@ namespace LScript
                     case (uint)Instruction.Jump: Jump(ref instructionPtr, ref instructionParameter); break;
                     case (uint)Instruction.JumpIfNot: JumpIfNot(ref instructionPtr, ref instructionParameter); break;
                     case (uint)Instruction.JumpStack: JumpStack(ref instructionPtr); break;
-                    case (uint)Instruction.PtrOnStack: PtrOnStack(ref instructionPtr); break;
                     case (uint)Instruction.LoadConst: LoadConst(ref instructionParameter); break;
                     case (uint)Instruction.PlusI: PlusI(); break;
                     case (uint)Instruction.PlusF: PlusF(); break;
@@ -196,15 +193,9 @@ namespace LScript
             instruction = stack_[--stackPtr_];
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void PtrOnStack(ref uint instruction)
-        {
-            stack_[stackPtr_++] = instruction;
-        }
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void LoadConst(ref uint parameter)
         {
-            uint dataAddress = parameter;
-            stack_[stackPtr_++] = data_[dataAddress];
+            stack_[stackPtr_++] = parameter;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void PlusI()

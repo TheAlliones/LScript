@@ -19,13 +19,76 @@ namespace LScript
             index = 0;
             while(index < tokens.Count)
             {
-                ASTNode? node = ParseStatement();
+                ASTNode? node = ParseTopLevel();
                 if (node == null) return null;
                 statements.Add(node);
             }
             return statements;
         }
 
+        private ASTNode? ParseTopLevel()
+        {
+            if (Get().type_ == TokenType.Def)
+            {
+                return ParseDef();
+            }
+            return ParseError("Expected Definition");
+        }
+
+        private ASTNode? ParseDef()
+        {
+            Consume();
+            if (Get().type_ != TokenType.Identifier) return ParseError("Expected Identifier For Def");
+            string identifier = (string)Get().value_;
+            Consume();
+            if (Get().type_ != TokenType.BracketOpen) return ParseError("Expected Opening Brackets");
+            Consume();
+            List<DataType> paramTypes = new List<DataType>();
+            List<string> paramIdents = new List<string>();
+            while (Get().type_ != TokenType.BracketClose)
+            {
+                if (Get().type_ != TokenType.IntegerType && Get().type_ != TokenType.FloatType && Get().type_ != TokenType.BoolType)
+                {
+                    return ParseError("Expected Data Type");
+                }
+                if (Get().type_ == TokenType.IntegerType) paramTypes.Add(DataType.Int);
+                if (Get().type_ == TokenType.FloatType) paramTypes.Add(DataType.Float);
+                if (Get().type_ == TokenType.BoolType) paramTypes.Add(DataType.Bool);
+                Consume();
+                if (Get().type_ != TokenType.Identifier)
+                {
+                    return ParseError("Expected Identifier");
+                }
+                paramIdents.Add((string)Get().value_);
+                Consume();
+                if (Get().type_ != TokenType.BracketClose)
+                {
+                    if (Get().type_ != TokenType.Comma)
+                    {
+                        return ParseError("Expected Comma");
+                    }
+                    Consume();
+                }
+            }
+            if (Get().type_ != TokenType.BracketClose) return ParseError("Expected Closing Brackets");
+            Consume();
+            ASTNode? statement = ParseStatement();
+            if (statement == null) return null;
+            ASTNode paramTypesNode = new ASTNode(ASTNodeType.Data, paramTypes, []);
+            ASTNode paramIdentsNode = new ASTNode(ASTNodeType.Data, paramIdents, []);
+            if (statement.type_ == ASTNodeType.Block)
+            {
+                ASTNode[] children = new ASTNode[statement.children_.Length + 2];
+                children[0] = paramTypesNode;
+                children[1] = paramIdentsNode;
+                for (int i = 0; i < statement.children_.Length; i++)
+                {
+                    children[i + 2] = statement.children_[i];
+                }
+                return new ASTNode(ASTNodeType.Def, identifier, children);
+            }
+            return new ASTNode(ASTNodeType.Def, identifier, [paramTypesNode, paramIdentsNode, statement]);
+        }
 
         private ASTNode? ParseStatement()
         {
@@ -33,11 +96,7 @@ namespace LScript
             {
                 return ParseBlock();
             }
-            if (Get().type_ == TokenType.Def)
-            {
-                return ParseDef();
-            }
-            if (Get().type_ == TokenType.Identifier && Peek().type_ == TokenType.BracketOpen && Peek(2).type_ == TokenType.BracketClose)
+            if (Get().type_ == TokenType.Identifier && Peek().type_ == TokenType.BracketOpen)
             {
                 return ParseFunction();
             }
@@ -77,30 +136,33 @@ namespace LScript
             Consume(1);
             return new ASTNode(ASTNodeType.Block,0,statements.ToArray());
         }
-        private ASTNode? ParseDef()
-        {
-            Consume();
-            if(Get().type_ != TokenType.Identifier) return ParseError("Expected Identifier For Def");
-            string identifier = (string)Get().value_;
-            Consume();
-            if (Get().type_ != TokenType.BracketOpen) return ParseError("Expected Opening Brackets");
-            Consume();
-            if (Get().type_ != TokenType.BracketClose) return ParseError("Expected Closing Brackets");
-            Consume();
 
-            ASTNode? statement = ParseStatement();
-            if (statement == null) return null;
-
-            return new ASTNode(ASTNodeType.Def,identifier,[statement]);
-        }
         private ASTNode? ParseFunction()
         {
             string identifier = (string)Get().value_;
-            Consume(3);
+            Consume(2);
+
+            List<ASTNode> expressions = new List<ASTNode>();
+
+            while (Get().type_ != TokenType.BracketClose)
+            {
+                ASTNode? expression = ParseExpression();
+                if (expression == null) return null;
+                expressions.Add(expression);
+                if (Get().type_ != TokenType.BracketClose)
+                {
+                    if (Get().type_ != TokenType.Comma)
+                    {
+                        return ParseError("Expected Comma");
+                    }
+                    Consume();
+                }
+            }
+            if (Get().type_ != TokenType.BracketClose) return ParseError("Expected Closing Brackets");
+            Consume();
             if (Get().type_ != TokenType.LineEnd) return ParseError("Expected Line End");
             Consume();
-
-            return new ASTNode(ASTNodeType.Function, identifier, null);
+            return new ASTNode(ASTNodeType.Function, identifier, expressions.ToArray());
         }
         private ASTNode? ParseAssignment()
         {

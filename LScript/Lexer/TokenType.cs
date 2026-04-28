@@ -40,6 +40,7 @@ namespace LScript
         Or,
         IntegerType,
         FloatType,
-        BoolType
+        BoolType,
+        Comma
     }
 }
