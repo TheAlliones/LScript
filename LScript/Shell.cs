@@ -37,7 +37,6 @@ public class Shell
             if (nodes == null) continue;
             uint[]? program = compiler.Compile(nodes);
             if (program == null) continue;
-
             long msStart = Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1000);
 
             interpreter.LoadProgram(program);

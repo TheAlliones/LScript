@@ -27,7 +27,7 @@ namespace LScript
             instructions_.Clear();
             parameter_.Clear();
             dataManager_.Clear();
-            InstructionLoadConst(2);
+            InstructionPushStack(2);
             InstructionJump(0);
             InstructionEnd();
             foreach (ASTNode node in nodes)
@@ -84,14 +84,13 @@ namespace LScript
             for(int i = paramTypes.Length-1; i >= 0; i--)
             {
                 dataManager_.AddVariable(paramIdents[i], paramTypes[i]);
-                InstructionPushVar();
             }
             for(int i = 2; i < node.children_.Length; i++)
             {
                 compiled &= CompileStatement(node.GetChild(i));
             }
             uint count = dataManager_.DecreaseScope();
-            InstructionPopVar(count);
+            InstructionPopStack(count);
             InstructionJumpStack();
             return compiled;
         }
@@ -127,7 +126,7 @@ namespace LScript
                     compiled &= CompileStatement(statement);
                 }
                 uint count  = dataManager_.DecreaseScope();
-                InstructionPopVar(count);
+                InstructionPopStack(count);
             }
             return compiled;
         }
@@ -137,7 +136,7 @@ namespace LScript
             bool compiled = true;
             List<DataType> p = new List<DataType> ();
             int b = instructions_.Count;
-            InstructionLoadConst(0);
+            InstructionPushStack(0);
             foreach (ASTNode expression in node.children_)
             {
                 compiled &= CompileExpression(expression, out DataType d);
@@ -190,12 +189,11 @@ namespace LScript
                     compiled = false;
                     Console.WriteLine("Error Compiling: Wrong Data Type For Assignment");
                 }
-                InstructionWriteVar(depth);
+                InstructionWriteStack(depth);
             }
             else
             {
                 dataManager_.AddVariable(identifier,type);
-                InstructionPushVar();
             }
             return compiled;
         }
@@ -257,7 +255,7 @@ namespace LScript
             string identifier = (string)node.data_;
             if (dataManager_.TryGetVariable(identifier, out uint depth, out type))
             {
-                InstructionReadVar(depth);
+                InstructionReadStack(depth);
             }
             else
             {
@@ -268,19 +266,19 @@ namespace LScript
         }
         private bool CompileInteger(ASTNode node, out DataType type)
         {
-            InstructionLoadConst((int)node.data_);
+            InstructionPushStack((int)node.data_);
             type = DataType.Int;
             return true;
         }
         private bool CompileFloat(ASTNode node, out DataType type)
         {
-            InstructionLoadConst((float)node.data_);
+            InstructionPushStack((float)node.data_);
             type = DataType.Float;
             return true;
         }
         private bool CompileBool(ASTNode node, out DataType type)
         {
-            InstructionLoadConst((bool)node.data_);
+            InstructionPushStack((bool)node.data_);
             type = DataType.Bool;
             return true;
         }
@@ -634,24 +632,39 @@ namespace LScript
             instructions_.Add((uint)Instruction.End);
             parameter_.Add(0);
         }
-        private void InstructionPushVar()
+        private void InstructionPushStack(int value)
         {
-            instructions_.Add((uint)Instruction.PushVar);
-            parameter_.Add(0);
+            dataManager_.IncreaseStack();
+            instructions_.Add((uint)Instruction.StackPush);
+            parameter_.Add((uint)value);
         }
-        private void InstructionPopVar(uint count)
+        private void InstructionPushStack(float c)
         {
-            instructions_.Add((uint)Instruction.PopVar);
+            dataManager_.IncreaseStack();
+            instructions_.Add((uint)Instruction.StackPush);
+            parameter_.Add(BitConverter.SingleToUInt32Bits(c));
+        }
+        private void InstructionPushStack(bool c)
+        {
+            dataManager_.IncreaseStack();
+            instructions_.Add((uint)Instruction.StackPush);
+            parameter_.Add(c ? 1u : 0u);
+        }
+        private void InstructionPopStack(uint count)
+        {
+            dataManager_.DecreaseStack(count);
+            instructions_.Add((uint)Instruction.StackPop);
             parameter_.Add(count);
         }
-        private void InstructionWriteVar(uint depth)
+        private void InstructionReadStack(uint depth)
         {
-            instructions_.Add((uint)Instruction.WriteVar);
+            dataManager_.IncreaseStack();
+            instructions_.Add((uint)Instruction.StackRead);
             parameter_.Add(depth);
         }
-        private void InstructionReadVar(uint depth)
+        private void InstructionWriteStack(uint depth)
         {
-            instructions_.Add((uint)Instruction.ReadVar);
+            instructions_.Add((uint)Instruction.StackWrite);
             parameter_.Add(depth);
         }
         private void InstructionJump(uint destination)
@@ -661,32 +674,19 @@ namespace LScript
         }
         private void InstructionJumpIfNot(uint destination)
         {
+            dataManager_.DecreaseStack();
             instructions_.Add((uint)Instruction.JumpIfNot);
             parameter_.Add(destination);
         }
         private void InstructionJumpStack()
         {
+            dataManager_.DecreaseStack();
             instructions_.Add((uint)Instruction.JumpStack);
             parameter_.Add(0);
         }
-        private void InstructionLoadConst(int c)
-        {
-            instructions_.Add((uint)Instruction.LoadConst);
-            parameter_.Add((uint)c);
-
-        }
-        private void InstructionLoadConst(float c)
-        {
-            instructions_.Add((uint)Instruction.LoadConst);
-            parameter_.Add(BitConverter.SingleToUInt32Bits(c));
-        }
-        private void InstructionLoadConst(bool c)
-        {
-            instructions_.Add((uint)Instruction.LoadConst);
-            parameter_.Add(c ? 1u : 0u);
-        }
         private void InstructionPlus(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -702,6 +702,7 @@ namespace LScript
         }
         private void InstructionMinus(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -717,6 +718,7 @@ namespace LScript
         }
         private void InstructionMultiply(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -732,6 +734,7 @@ namespace LScript
         }
         private void InstructionDivide(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -747,6 +750,7 @@ namespace LScript
         }
         private void InstructionModulo(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -781,6 +785,7 @@ namespace LScript
         }
         private void InstructionEqual(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -796,6 +801,7 @@ namespace LScript
         }
         private void InstructionNotEqual(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -811,6 +817,7 @@ namespace LScript
         }
         private void InstructionGreater(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -826,6 +833,7 @@ namespace LScript
         }
         private void InstructionGreaterEqual(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -841,6 +849,7 @@ namespace LScript
         }
         private void InstructionLesser(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -856,6 +865,7 @@ namespace LScript
         }
         private void InstructionLesserEqual(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:
@@ -871,11 +881,13 @@ namespace LScript
         }
         private void InstructionAnd()
         {
+            dataManager_.DecreaseStack();
             instructions_.Add((uint)Instruction.AndB);
             parameter_.Add(0);
         }
         private void InstructionOr()
         {
+            dataManager_.DecreaseStack();
             instructions_.Add((uint)Instruction.OrB);
             parameter_.Add(0);
         }
@@ -926,11 +938,13 @@ namespace LScript
         }
         private void InstructionRandom()
         {
+            dataManager_.IncreaseStack();
             instructions_.Add((uint)Instruction.Random);
             parameter_.Add(0);
         }
         private void InstructionPrint(DataType type)
         {
+            dataManager_.DecreaseStack();
             switch (type)
             {
                 case DataType.Int:

@@ -14,14 +14,13 @@ namespace LScript
     public enum Instruction
     {
         End,
-        PushVar,
-        PopVar,
-        WriteVar,
-        ReadVar,
+        StackPush,
+        StackPop,
+        StackRead,
+        StackWrite,
         Jump,
         JumpIfNot,
         JumpStack,
-        LoadConst,
         PlusF,
         PlusI,
         MinusI,
@@ -61,14 +60,23 @@ namespace LScript
         PrintB,
     }
 
+
+    //1, 2, 5, 3, 0, 0, 1, 5, 3, 1, 42, 0, 2, 1, 7, 0
+    //StackPush 2 S:[2]
+    //Jump 3 S: S:[2]
+    //End 0
+    //StackPush 5 S:[2,5]
+    //StackRead 1 S:[2,5,5]
+    //Print I 0 S:[2,5]
+    //StackPop 1 S:[2]
+    //JumpStack 0 S:[]
+
     public sealed class Interpreter
     {
         private uint[] instructions_ = [];
 
         private uint[] stack_;
         private uint stackPtr_;
-        private uint[] variableStack_;
-        private uint variableStackPtr_;
 
         private Random random_;
 
@@ -77,15 +85,12 @@ namespace LScript
             random_ = new Random();
             stack_ = new uint[1024];
             stackPtr_ = 0;
-            variableStack_ = new uint[256];
-            variableStackPtr_ = 0;
         }
 
         public void LoadProgram(uint[] instructions)
         {
             instructions_ = instructions;
             stackPtr_ = 0;
-            variableStackPtr_ = 0;
         }
 
         public void Run()
@@ -93,6 +98,7 @@ namespace LScript
             uint instructionPtr = 0;
             while (true)
             {
+                PrintStack();
                 uint instruction = instructions_[instructionPtr*2];
                 uint instructionParameter = instructions_[instructionPtr * 2+1];
                 instructionPtr++;
@@ -101,14 +107,13 @@ namespace LScript
 
                 switch (instruction)
                 {
-                    case (uint)Instruction.PushVar: PushVar(ref instructionParameter); break;
-                    case (uint)Instruction.PopVar: PopVar(ref instructionParameter); break;
-                    case (uint)Instruction.WriteVar: WriteVar(ref instructionParameter); break;
-                    case (uint)Instruction.ReadVar: ReadVar(ref instructionParameter); break;
+                    case (uint)Instruction.StackPush: StackPush(ref instructionParameter); break;
+                    case (uint)Instruction.StackPop: StackPop(ref instructionParameter); break;
+                    case (uint)Instruction.StackRead: StackRead(ref instructionParameter); break;
+                    case (uint)Instruction.StackWrite: StackWrite(ref instructionParameter); break;
                     case (uint)Instruction.Jump: Jump(ref instructionPtr, ref instructionParameter); break;
                     case (uint)Instruction.JumpIfNot: JumpIfNot(ref instructionPtr, ref instructionParameter); break;
                     case (uint)Instruction.JumpStack: JumpStack(ref instructionPtr); break;
-                    case (uint)Instruction.LoadConst: LoadConst(ref instructionParameter); break;
                     case (uint)Instruction.PlusI: PlusI(); break;
                     case (uint)Instruction.PlusF: PlusF(); break;
                     case (uint)Instruction.MinusI: MinusI(); break;
@@ -152,26 +157,39 @@ namespace LScript
         }
 
 
+        private void PrintStack()
+        {
+            Console.Write("[");
+            for(int i = 0; i < stackPtr_; i++)
+            {
+                Console.Write(stack_[i]);
+            }
+            Console.WriteLine("]");
+        }
+
         #region Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void PushVar(ref uint parameter)
+        private void StackPush(ref uint parameter)
         {
-            variableStack_[variableStackPtr_++] = stack_[--stackPtr_];
+            stack_[stackPtr_] = parameter;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void PopVar(ref uint parameter)
+        private void StackPop(ref uint parameter)
         {
-            variableStackPtr_ -= parameter;
+            stackPtr_ -= parameter;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void WriteVar(ref uint parameter)
+        private void StackRead(ref uint parameter)
         {
-            variableStack_[variableStackPtr_ - parameter] = stack_[--stackPtr_];
+            stack_[stackPtr_] = stack_[stackPtr_ - parameter];
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void ReadVar(ref uint parameter)
+        private void StackWrite(ref uint parameter)
         {
-            stack_[stackPtr_++] = variableStack_[variableStackPtr_-parameter];
+            stackPtr_--;
+            stack_[stackPtr_ - parameter] = stack_[stackPtr_];
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Jump(ref uint instruction, ref uint parameter)
@@ -181,7 +199,8 @@ namespace LScript
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void JumpIfNot(ref uint instruction, ref uint parameter)
         {
-            uint v = stack_[--stackPtr_];
+            stackPtr_--;
+            uint v = stack_[stackPtr_];
             if(v == 0)
             {
                 instruction = parameter;
@@ -190,214 +209,289 @@ namespace LScript
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void JumpStack(ref uint instruction)
         {
-            instruction = stack_[--stackPtr_];
-        }
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void LoadConst(ref uint parameter)
-        {
-            stack_[stackPtr_++] = parameter;
+            stackPtr_--;
+            instruction = stack_[stackPtr_];
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void PlusI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = (uint)(a+b);
+            stack_[stackPtr_] = (uint)(a+b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void PlusF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
 
-            stack_[stackPtr_++] = BitConverter.SingleToUInt32Bits(a + b);
+            stack_[stackPtr_] = BitConverter.SingleToUInt32Bits(a + b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void MinusI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = (uint)(a - b);
+            stack_[stackPtr_] = (uint)(a - b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void MinusF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
 
-            stack_[stackPtr_++] = BitConverter.SingleToUInt32Bits(a - b);
+            stack_[stackPtr_] = BitConverter.SingleToUInt32Bits(a - b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void MultiplyI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = (uint)(a * b);
+            stack_[stackPtr_] = (uint)(a * b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void MultiplyF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
 
-            stack_[stackPtr_++] = BitConverter.SingleToUInt32Bits(a * b);
+            stack_[stackPtr_] = BitConverter.SingleToUInt32Bits(a * b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void DivideI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = (uint)(a / b);
+            stack_[stackPtr_] = (uint)(a / b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void DivideF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
 
-            stack_[stackPtr_++] = BitConverter.SingleToUInt32Bits(a / b);
+            stack_[stackPtr_] = BitConverter.SingleToUInt32Bits(a / b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void ModuloI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = (uint)(a % b);
+            stack_[stackPtr_] = (uint)(a % b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void ModuloF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
 
-            stack_[stackPtr_++] = BitConverter.SingleToUInt32Bits(a % b);
+            stack_[stackPtr_] = BitConverter.SingleToUInt32Bits(a % b);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void NegateI()
         {
-            int a = (int)stack_[--stackPtr_];
-            stack_[stackPtr_++] = (uint)-a;
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
+            stack_[stackPtr_] = (uint)-a;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void NegateF()
         {
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            stack_[stackPtr_++] = BitConverter.SingleToUInt32Bits(-a);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stack_[stackPtr_] = BitConverter.SingleToUInt32Bits(-a);
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void NegateB()
         {
-            uint a = stack_[--stackPtr_];
-            stack_[stackPtr_++] = a == 0u ? 1u : 0u;
+            stackPtr_--;
+            uint a = stack_[stackPtr_];
+            stack_[stackPtr_] = a == 0u ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void EqualI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = a == b ? 1u : 0u;
+            stack_[stackPtr_] = a == b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void EqualF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            stack_[stackPtr_++] = a == b ? 1u : 0u;
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stack_[stackPtr_] = a == b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void NotEqualI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = a != b ? 1u : 0u;
+            stack_[stackPtr_] = a != b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void NotEqualF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            stack_[stackPtr_++] = a != b ? 1u : 0u;
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stack_[stackPtr_] = a != b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void GreaterI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = a > b ? 1u : 0u;
+            stack_[stackPtr_] = a > b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void GreaterF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            stack_[stackPtr_++] = a > b ? 1u : 0u;
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stack_[stackPtr_] = a > b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void GreaterEqualI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = a >= b ? 1u : 0u;
+            stack_[stackPtr_] = a >= b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void GreaterEqualF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            stack_[stackPtr_++] = a >= b ? 1u : 0u;
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stack_[stackPtr_] = a >= b ? 1u : 0u;
+            stackPtr_++;
         }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void LesserI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = a < b ? 1u : 0u;
+            stack_[stackPtr_] = a < b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void LesserF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            stack_[stackPtr_++] = a < b ? 1u : 0u;
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stack_[stackPtr_] = a < b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void LesserEqualI()
         {
-            int b = (int)stack_[--stackPtr_];
-            int a = (int)stack_[--stackPtr_];
+            stackPtr_--;
+            int b = (int)stack_[stackPtr_];
+            stackPtr_--;
+            int a = (int)stack_[stackPtr_];
 
-            stack_[stackPtr_++] = a <= b ? 1u : 0u;
+            stack_[stackPtr_] = a <= b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void LesserEqualF()
         {
-            float b = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            float a = BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]);
-            stack_[stackPtr_++] = a <= b ? 1u : 0u;
+            stackPtr_--;
+            float b = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stackPtr_--;
+            float a = BitConverter.UInt32BitsToSingle(stack_[stackPtr_]);
+            stack_[stackPtr_] = a <= b ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void AndB()
         {
-            uint b = stack_[--stackPtr_];
-            uint a = stack_[--stackPtr_];
-            stack_[stackPtr_++] = a * b != 0u ? 1u : 0u;
+            stackPtr_--;
+            uint b = stack_[stackPtr_];
+            stackPtr_--;
+            uint a = stack_[stackPtr_];
+            stack_[stackPtr_] = a * b != 0u ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void OrB()
         {
+            stackPtr_--;
             uint b = stack_[--stackPtr_];
+            stackPtr_--;
             uint a = stack_[--stackPtr_];
-            stack_[stackPtr_++] = a + b != 0u ? 1u : 0u;
+            stack_[stackPtr_] = a + b != 0u ? 1u : 0u;
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void IntF(ref uint parameter)
@@ -432,22 +526,26 @@ namespace LScript
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Random()
         {
-            stack_[stackPtr_++] = BitConverter.SingleToUInt32Bits((float)random_.NextDouble());
+            stack_[stackPtr_] = BitConverter.SingleToUInt32Bits((float)random_.NextDouble());
+            stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void PrintI()
         {
-            Console.WriteLine((int)stack_[--stackPtr_]);
+            stackPtr_--;
+            Console.WriteLine((int)stack_[stackPtr_]);
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void PrintF()
         {
-            Console.WriteLine(BitConverter.UInt32BitsToSingle(stack_[--stackPtr_]).ToString("F", CultureInfo.InvariantCulture));
+            stackPtr_--;
+            Console.WriteLine(BitConverter.UInt32BitsToSingle(stack_[stackPtr_]).ToString("F", CultureInfo.InvariantCulture));
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void PrintB()
         {
-            Console.WriteLine(stack_[--stackPtr_] == 0u ? "false" : "true");
+            stackPtr_--;
+            Console.WriteLine(stack_[stackPtr_] == 0u ? "false" : "true");
         }
         #endregion
     }

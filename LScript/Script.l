@@ -1,6 +1,19 @@
+def PrintThreeTimes(int a)
+{
+	print a;
+	print a;
+	print a;
+}
+
+
 def Main()
 {
 	a = 5;
 
-	print 9 + a;
+	b = 9;
+
+	c = (a+b)*(11%3);
+	print a;
+	print b;
+	print c;
 }

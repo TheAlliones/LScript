@@ -46,7 +46,7 @@ namespace LScript
         private Dictionary<string, (uint depth, DataType type)> varDic_;
         private Dictionary<uint, List<string>> scopeDic_;
         private Dictionary<(string n, DataType[] p), uint> functionDic_;
-        private uint counter_;
+        private uint stackSize_;
         private uint scopeDepth_;
 
         public DataManager() 
@@ -54,14 +54,13 @@ namespace LScript
             varDic_ = new Dictionary<string, (uint depth, DataType type)>();
             scopeDic_ = new Dictionary<uint, List<string>>();
             functionDic_ = new Dictionary<(string n, DataType[] p), uint>(new FunctionKeyComparer());
-            counter_ = 0;
+            stackSize_ = 0;
             scopeDepth_ = 0;
         }
 
         public void AddVariable(string identifier, DataType type)
         {
-            varDic_[identifier] = (counter_,type);
-            counter_++;
+            varDic_[identifier] = (stackSize_-1,type);
 
             if(scopeDepth_ > 0)
             {
@@ -78,7 +77,7 @@ namespace LScript
         {
             if(varDic_.TryGetValue(identifier, out (uint depth, DataType type) v))
             {
-                depth = counter_ - v.depth;
+                depth = stackSize_ - v.depth;
                 type = v.type;
                 return true;
             }
@@ -100,7 +99,7 @@ namespace LScript
             varDic_.Clear();
             scopeDic_.Clear();
             functionDic_.Clear();
-            counter_ = 0;
+            stackSize_ = 0;
             scopeDepth_ = 0;
         }
 
@@ -119,8 +118,17 @@ namespace LScript
             }
             scopeDic_.Remove(scopeDepth_);
             scopeDepth_--;
-            counter_ -= c;
+            stackSize_ -= c;
             return c;
+        }
+        public void IncreaseStack(uint i = 1)
+        {
+            stackSize_ += i;
+        }
+
+        public void DecreaseStack(uint i = 1)
+        {
+            stackSize_ -= i;
         }
     }
 }
