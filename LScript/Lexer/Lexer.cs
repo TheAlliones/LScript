@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO.Pipes;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
@@ -53,7 +54,7 @@ namespace LScript
 
         public List<Token> Tokenize(string line)
         {
-            line_ = line.ToCharArray();
+            line_ = Regex.Replace(line, @"\s+", " ").ToCharArray();
             index_ = 0;
             List<Token> tokens = new List<Token>();
             RemoveWhiteSpaces();

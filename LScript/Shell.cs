@@ -25,8 +25,13 @@ public class Shell
             Console.Write(">");
             string? line = Console.ReadLine();
             if (line == null) continue;
-            if (line.Length == 0) continue;
-            List<Token>? tokens = lexer.Tokenize(line);
+            if (line.Length == 0) 
+            {
+                line = "..\\..\\..\\Script.l";
+            }
+            if(!File.Exists(line)) continue;
+            string content = File.ReadAllText(line);
+            List<Token>? tokens = lexer.Tokenize(content);
             if (tokens == null) continue;
             List<ASTNode>? nodes = parser.ParseTokens(tokens);
             if (nodes == null) continue;
