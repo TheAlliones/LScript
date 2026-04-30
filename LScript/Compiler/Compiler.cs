@@ -81,6 +81,7 @@ namespace LScript
             dataManager_.AddFunction(identifier,paramTypes, (uint)instructions_.Count());
             bool compiled = true;
             dataManager_.IncreaseScope();
+            dataManager_.IncreaseStack();
             for(int i = paramTypes.Length-1; i >= 0; i--)
             {
                 dataManager_.AddVariable(paramIdents[i], paramTypes[i]);
@@ -149,6 +150,8 @@ namespace LScript
             }
             InstructionJump(instructionAdr);
             parameter_[b] = (uint)instructions_.Count;
+            dataManager_.DecreaseStack();
+            dataManager_.DecreaseStack((uint)node.children_.Length);
             return compiled;
         }
 

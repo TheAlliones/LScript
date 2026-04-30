@@ -98,7 +98,7 @@ namespace LScript
             uint instructionPtr = 0;
             while (true)
             {
-                PrintStack();
+                //PrintStack();
                 uint instruction = instructions_[instructionPtr*2];
                 uint instructionParameter = instructions_[instructionPtr * 2+1];
                 instructionPtr++;
@@ -163,6 +163,10 @@ namespace LScript
             for(int i = 0; i < stackPtr_; i++)
             {
                 Console.Write(stack_[i]);
+                if (i < stackPtr_ - 1)
+                {
+                    Console.Write(",");
+                }
             }
             Console.WriteLine("]");
         }

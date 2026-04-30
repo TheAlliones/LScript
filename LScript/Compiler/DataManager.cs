@@ -118,7 +118,6 @@ namespace LScript
             }
             scopeDic_.Remove(scopeDepth_);
             scopeDepth_--;
-            stackSize_ -= c;
             return c;
         }
         public void IncreaseStack(uint i = 1)
@@ -128,7 +127,7 @@ namespace LScript
 
         public void DecreaseStack(uint i = 1)
         {
-            stackSize_ -= i;
+           stackSize_ -= i;
         }
     }
 }
