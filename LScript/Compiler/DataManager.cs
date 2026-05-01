@@ -122,12 +122,19 @@ namespace LScript
         }
         public void IncreaseStack(uint i = 1)
         {
+            //Console.WriteLine(stackSize_ + " + "  + i +" = " + (stackSize_+i));
             stackSize_ += i;
         }
 
         public void DecreaseStack(uint i = 1)
         {
-           stackSize_ -= i;
+            //Console.WriteLine(stackSize_ + " - " + i + " = " + (stackSize_ - i));
+            stackSize_ -= i;
+        }
+
+        public uint GetStackSize()
+        {
+            return stackSize_;
         }
     }
 }

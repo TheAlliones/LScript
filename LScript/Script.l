@@ -1,26 +1,13 @@
-def PrintTwoTimes(int a)
+def Deep(int x)
 {
-	print a;
-	print a;
-}
-
-def Increase(int i)
-{
-	if(i < 32)
+	if(x > 0)
 	{
-		i = i+1;
-		print(i);
+		Deep(x - 1);
 	}
 }
 
-
-
 def Main()
 {
-	a = 5;
-
-	b = 9;
-
-	c = (a+b)*(11%3);
-	Increase(c);
+	Deep(10000);
+	print 1;
 }

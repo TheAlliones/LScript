@@ -61,16 +61,6 @@ namespace LScript
     }
 
 
-    //1, 2, 5, 3, 0, 0, 1, 5, 3, 1, 42, 0, 2, 1, 7, 0
-    //StackPush 2 S:[2]
-    //Jump 3 S: S:[2]
-    //End 0
-    //StackPush 5 S:[2,5]
-    //StackRead 1 S:[2,5,5]
-    //Print I 0 S:[2,5]
-    //StackPop 1 S:[2]
-    //JumpStack 0 S:[]
-
     public sealed class Interpreter
     {
         private uint[] instructions_ = [];
@@ -192,8 +182,9 @@ namespace LScript
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void StackWrite(ref uint parameter)
         {
+            uint value = stack_[stackPtr_ - 1];
+            stack_[stackPtr_ - parameter] = value;
             stackPtr_--;
-            stack_[stackPtr_ - parameter] = stack_[stackPtr_];
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Jump(ref uint instruction, ref uint parameter)

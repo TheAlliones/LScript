@@ -70,6 +70,7 @@ namespace LScript
 
         private bool CompileDef(ASTNode node)
         {
+            uint startStackSize = dataManager_.GetStackSize();
             string identifier = (string)node.data_;
             DataType[] paramTypes = ((List<DataType>)node.GetChild(0).data_).ToArray();
             string[] paramIdents = ((List<string>)node.GetChild(1).data_).ToArray();
@@ -84,6 +85,7 @@ namespace LScript
             dataManager_.IncreaseStack();
             for(int i = paramTypes.Length-1; i >= 0; i--)
             {
+                dataManager_.IncreaseStack();
                 dataManager_.AddVariable(paramIdents[i], paramTypes[i]);
             }
             for(int i = 2; i < node.children_.Length; i++)
@@ -93,6 +95,11 @@ namespace LScript
             uint count = dataManager_.DecreaseScope();
             InstructionPopStack(count);
             InstructionJumpStack();
+            if(startStackSize != dataManager_.GetStackSize())
+            {
+                Console.WriteLine("Error Compiling: Mismatch In StackSizes For Defintion");
+                compiled = false;
+            }
             return compiled;
         }
 
@@ -119,6 +126,7 @@ namespace LScript
         private bool CompileBlock(ASTNode node)
         {
             bool compiled = true;
+            uint startStackSize = dataManager_.GetStackSize();
             if (node.children_ != null)
             {
                 dataManager_.IncreaseScope();
@@ -128,6 +136,11 @@ namespace LScript
                 }
                 uint count  = dataManager_.DecreaseScope();
                 InstructionPopStack(count);
+            }
+            if (startStackSize != dataManager_.GetStackSize())
+            {
+                Console.WriteLine("Error Compiling: Mismatch In StackSizes For Block");
+                compiled = false;
             }
             return compiled;
         }
@@ -667,6 +680,7 @@ namespace LScript
         }
         private void InstructionWriteStack(uint depth)
         {
+            dataManager_.DecreaseStack();
             instructions_.Add((uint)Instruction.StackWrite);
             parameter_.Add(depth);
         }
