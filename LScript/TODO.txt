@@ -1,16 +1,13 @@
 ﻿Features:
--Global Variables
 -Arrays
 -Strings
 -Reference Types
 -Structs
 
 Interpreter:
--Combine Stack & Variable Stack
 -Heap
 
 Shell:
--Load Files
 
 Overall:
 -Better Pipeline

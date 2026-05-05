@@ -11,12 +11,13 @@ namespace LScript
         Invalid,
         Identifier,
         Assignment,
-        Integer,
-        Bool,
-        Float,
-        String,
+        IntegerValue,
+        BoolValue,
+        FloatValue,
+        StringValue,
         LineEnd,
         PrintLine,
+        ReadLine,
         Plus,
         Minus,
         Multiply,
@@ -29,6 +30,7 @@ namespace LScript
         CurlyOpen,
         CurlyClose,
         Def,
+        Return,
         Random,
         Equal,
         NotEqual,
@@ -41,6 +43,7 @@ namespace LScript
         IntegerType,
         FloatType,
         BoolType,
+        VoidType,
         Comma
     }
 }

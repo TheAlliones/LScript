@@ -14,14 +14,17 @@ namespace LScript
     {
         private static readonly Dictionary<string, TokenType> keywords = new Dictionary<string, TokenType>()
         {
-            { "print", TokenType.PrintLine},
             { "if", TokenType.If},
             { "while", TokenType.While},
             { "def", TokenType.Def},
+            { "return", TokenType.Return},
             { "random", TokenType.Random},
             { "int", TokenType.IntegerType},
             { "float", TokenType.FloatType},
             { "bool", TokenType.BoolType},
+            { "void", TokenType.VoidType},
+            { "print", TokenType.PrintLine},
+            { "read", TokenType.ReadLine},
         };
         private static readonly Dictionary<string, TokenType> keySymbols = new Dictionary<string, TokenType>()
         {
@@ -139,7 +142,7 @@ namespace LScript
             }
             Consume();
             RemoveWhiteSpaces();
-            return new Token(result, TokenType.String);
+            return new Token(result, TokenType.StringValue);
         }
 
         private Token CreateToken(string tokenString)
@@ -160,15 +163,15 @@ namespace LScript
             }    
             if (int.TryParse(tokenString, CultureInfo.InvariantCulture, out int intResult)) 
             {
-                return new Token(intResult, TokenType.Integer);
+                return new Token(intResult, TokenType.IntegerValue);
             }
             if (float.TryParse(tokenString, CultureInfo.InvariantCulture, out float floatResult))
             {
-                return new Token(floatResult, TokenType.Float);
+                return new Token(floatResult, TokenType.FloatValue);
             }
             if (IsBool(tokenString.ToLower(), out bool boolResult))
             {
-                return new Token(boolResult, TokenType.Bool);
+                return new Token(boolResult, TokenType.BoolValue);
             }
             return new Token(tokenString, TokenType.Identifier);
         }

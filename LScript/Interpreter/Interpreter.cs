@@ -55,6 +55,7 @@ namespace LScript
         BoolI,
         BoolF,
         Random,
+        Read,
         PrintI,
         PrintF,
         PrintB,
@@ -138,6 +139,7 @@ namespace LScript
                     case (uint)Instruction.BoolI: BoolI(ref instructionParameter); break;
                     case (uint)Instruction.BoolF: BoolF(ref instructionParameter); break;
                     case (uint)Instruction.Random: Random(); break;
+                    case (uint)Instruction.Read: Read(); break;
                     case (uint)Instruction.PrintI: PrintI(); break;
                     case (uint)Instruction.PrintF: PrintF(); break;
                     case (uint)Instruction.PrintB: PrintB(); break;
@@ -522,6 +524,15 @@ namespace LScript
         private void Random()
         {
             stack_[stackPtr_] = BitConverter.SingleToUInt32Bits((float)random_.NextDouble());
+            stackPtr_++;
+        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Read()
+        {
+            float value = 0;
+            string? line = Console.ReadLine();
+            if(line != null) float.TryParse(line, CultureInfo.InvariantCulture, out value);
+            stack_[stackPtr_] = BitConverter.SingleToUInt32Bits(value);
             stackPtr_++;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

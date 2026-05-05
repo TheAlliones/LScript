@@ -1,13 +1,24 @@
-def Deep(int x)
+def int GenTarget()	return int (random * 100);
+
+def int GetUserInput() return int read;
+
+def int CompareValues(int t, int u)
 {
-	if(x > 0)
-	{
-		Deep(x - 1);
-	}
+	r = -1;
+	if(u > t){ r = 1;}
+	return r;
 }
 
-def Main()
+
+def void Main()
 {
-	Deep(10000);
-	print 1;
+	target = GenTarget();
+	user = GetUserInput();
+	while(user != target)
+	{
+		print CompareValues(target,user);
+		user = GetUserInput();
+	}
+	print true;
+
 }

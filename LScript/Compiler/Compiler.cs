@@ -37,12 +37,17 @@ namespace LScript
                     return null;
                 }
             }
-            if(!dataManager_.TryGetFunction("Main", [],out uint entryPoint))
+            if(!dataManager_.TryGetFunction("Main", [],out (uint p, DataType r) entryPoint))
             {
                 Console.WriteLine("Error Compiling: No Entry Point Found");
                 return null;
             } 
-            parameter_[1] = entryPoint;
+            if(entryPoint.r != DataType.Void)
+            {
+                Console.WriteLine("Error Compiling: Expected Entry Point To Be Void");
+                return null;
+            }
+            parameter_[1] = entryPoint.p;
             return CreateInstructionArray();
         }
 
@@ -72,27 +77,38 @@ namespace LScript
         {
             uint startStackSize = dataManager_.GetStackSize();
             string identifier = (string)node.data_;
-            DataType[] paramTypes = ((List<DataType>)node.GetChild(0).data_).ToArray();
-            string[] paramIdents = ((List<string>)node.GetChild(1).data_).ToArray();
-            if(dataManager_.TryGetFunction(identifier,paramTypes,out uint pos))
+            DataType returnType = (DataType)node.GetChild(0).data_;
+            DataType[] paramTypes = ((List<DataType>)node.GetChild(1).data_).ToArray();
+            string[] paramIdents = ((List<string>)node.GetChild(2).data_).ToArray();
+            if(dataManager_.TryGetFunction(identifier,paramTypes, out (uint p, DataType r) pos))
             {
                 Console.WriteLine("Error Compiling: Function With Same Signatur Is Already Defined");
                 return false;
             }
-            dataManager_.AddFunction(identifier,paramTypes, (uint)instructions_.Count());
+            dataManager_.AddFunction(identifier,returnType, paramTypes, (uint)instructions_.Count());
             bool compiled = true;
             dataManager_.IncreaseScope();
             dataManager_.IncreaseStack();
-            for(int i = paramTypes.Length-1; i >= 0; i--)
+            uint stackSize = dataManager_.GetStackSize();
+            for (int i = paramTypes.Length-1; i >= 0; i--)
             {
                 dataManager_.IncreaseStack();
                 dataManager_.AddVariable(paramIdents[i], paramTypes[i]);
             }
-            for(int i = 2; i < node.children_.Length; i++)
+            for(int i = 3; i < node.children_.Length-1; i++)
             {
                 compiled &= CompileStatement(node.GetChild(i));
             }
-            uint count = dataManager_.DecreaseScope();
+            if(returnType != DataType.Void)
+            {
+                uint s = dataManager_.GetStackSize() - stackSize;
+                CompileReturn(node.GetChild(node.children_.Length - 1),returnType,s+3);
+            }
+            else
+            {
+                compiled &= CompileStatement(node.GetChild(node.children_.Length - 1));
+            }
+                uint count = dataManager_.DecreaseScope();
             InstructionPopStack(count);
             InstructionJumpStack();
             if(startStackSize != dataManager_.GetStackSize())
@@ -103,6 +119,48 @@ namespace LScript
             return compiled;
         }
 
+        private bool CompileReturn(ASTNode node, DataType returnType, uint returnDepth)
+        {
+            if(node.type_ != ASTNodeType.Return)
+            {
+                Console.WriteLine("Error Compiling: Expected Return Statement For Definition");
+                return false;
+            }
+            CompileExpression(node.GetChild(0), out DataType type);
+            if(returnType != type)
+            {
+                Console.WriteLine("Error Compiling: Wrong Return Type For Defintion");
+                return false;
+            }
+            InstructionWriteStack(returnDepth);
+            return true;
+        }
+
+        private bool CompileFunctionCall(ASTNode node, out DataType t)
+        {
+            t = DataType.Invalid;
+            bool compiled = true;
+            List<DataType> p = new List<DataType>();
+            InstructionPushStack(0);
+            int b = instructions_.Count;
+            InstructionPushStack(0);
+            foreach (ASTNode expression in node.children_)
+            {
+                compiled &= CompileExpression(expression, out DataType d);
+                p.Add(d);
+            }
+            if (!dataManager_.TryGetFunction((string)node.data_, p.ToArray(), out (uint p, DataType r) instructionData))
+            {
+                Console.WriteLine("Error Compiling: Unknow Function");
+                return false;
+            }
+            t = instructionData.r;
+            InstructionJump(instructionData.p);
+            parameter_[b] = (uint)instructions_.Count;
+            dataManager_.DecreaseStack();
+            dataManager_.DecreaseStack((uint)node.children_.Length);
+            return compiled;
+        }
 
         private bool CompileStatement(ASTNode node)
         {
@@ -148,26 +206,11 @@ namespace LScript
         private bool CompileFunction(ASTNode node)
         {
             bool compiled = true;
-            List<DataType> p = new List<DataType> ();
-            int b = instructions_.Count;
-            InstructionPushStack(0);
-            foreach (ASTNode expression in node.children_)
-            {
-                compiled &= CompileExpression(expression, out DataType d);
-                p.Add(d);
-            }
-            if (!dataManager_.TryGetFunction((string)node.data_, p.ToArray(),out uint instructionAdr))
-            {
-                Console.WriteLine("Error Compiling: Unknow Function");
-                return false;
-            }
-            InstructionJump(instructionAdr);
-            parameter_[b] = (uint)instructions_.Count;
-            dataManager_.DecreaseStack();
-            dataManager_.DecreaseStack((uint)node.children_.Length);
+
+            compiled &= CompileFunctionCall(node, out DataType type);
+            InstructionPopStack(1);
             return compiled;
         }
-
         private bool CompilePrintLine(ASTNode node)
         {
             bool compiled = CompileExpression(node.GetChild(0), out DataType type);
@@ -218,6 +261,8 @@ namespace LScript
         {
             switch (node.type_)
             {
+                case ASTNodeType.Function:
+                    return CompileFunction(node, out type);
                 case ASTNodeType.Variable:
                     return CompileVariable(node, out type);
                 case ASTNodeType.Integer:
@@ -262,10 +307,26 @@ namespace LScript
                     return CompileCastBool(node, out type);
                 case ASTNodeType.Random:
                     return CompileRandom(node, out type);
+                case ASTNodeType.Read:
+                    return CompileRead(node, out type);
             }
             type = DataType.Int;
             return false;
         }
+        private bool CompileFunction(ASTNode node, out DataType type)
+        {
+            bool compiled = true;
+
+            compiled &= CompileFunctionCall(node, out type);
+
+            if (type == DataType.Void)
+            {
+                Console.WriteLine("Error Compiling: Void Function Used As Expression");
+                return false;
+            }
+            return compiled;
+        }
+
         private bool CompileVariable(ASTNode node, out DataType type)
         {
             string identifier = (string)node.data_;
@@ -303,7 +364,7 @@ namespace LScript
             bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
             compiled &= CompileExpression(node.GetChild(1), out DataType t2);
             type = CreateMathResultType(t1, t2);
-            compiled &=  type != DataType.None;
+            compiled &=  type != DataType.Invalid;
             if(t1 == t2)
             {
                 InstructionPlus(t1);
@@ -325,7 +386,7 @@ namespace LScript
             bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
             compiled &= CompileExpression(node.GetChild(1), out DataType t2);
             type = CreateMathResultType(t1, t2);
-            compiled &= type != DataType.None;
+            compiled &= type != DataType.Invalid;
             if (t1 == t2)
             {
                 InstructionMinus(t1);
@@ -347,7 +408,7 @@ namespace LScript
             bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
             compiled &= CompileExpression(node.GetChild(1), out DataType t2);
             type = CreateMathResultType(t1, t2);
-            compiled &= type != DataType.None;
+            compiled &= type != DataType.Invalid;
             if (t1 == t2)
             {
                 InstructionMultiply(t1);
@@ -369,7 +430,7 @@ namespace LScript
             bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
             compiled &= CompileExpression(node.GetChild(1), out DataType t2);
             type = CreateMathResultType(t1, t2);
-            compiled &= type != DataType.None;
+            compiled &= type != DataType.Invalid;
             if (t1 == t2)
             {
                 InstructionDivide(t1);
@@ -391,7 +452,7 @@ namespace LScript
             bool compiled = CompileExpression(node.GetChild(0), out DataType t1);
             compiled &= CompileExpression(node.GetChild(1), out DataType t2);
             type = CreateMathResultType(t1, t2);
-            compiled &= type != DataType.None;
+            compiled &= type != DataType.Invalid;
             if (t1 == t2)
             {
                 InstructionModulo(t1);
@@ -626,13 +687,19 @@ namespace LScript
             type = DataType.Float;
             return true;
         }
+        private bool CompileRead(ASTNode node, out DataType type)
+        {
+            InstructionRead();
+            type = DataType.Float;
+            return true;
+        }
 
         private DataType CreateMathResultType(DataType a, DataType b)
         {
             if ((a != DataType.Int && a != DataType.Float) || (b != DataType.Int && b != DataType.Float))
             {
                 Console.WriteLine("Compilation Error: Invalid DataTypes For Math Operator");
-                return DataType.None;
+                return DataType.Invalid;
             }
             if (a == b) return a;
             return DataType.Float;
@@ -957,6 +1024,12 @@ namespace LScript
         {
             dataManager_.IncreaseStack();
             instructions_.Add((uint)Instruction.Random);
+            parameter_.Add(0);
+        }
+        private void InstructionRead()
+        {
+            dataManager_.IncreaseStack();
+            instructions_.Add((uint)Instruction.Read);
             parameter_.Add(0);
         }
         private void InstructionPrint(DataType type)

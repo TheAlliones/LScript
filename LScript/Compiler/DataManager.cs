@@ -10,10 +10,11 @@ namespace LScript
 {
     public enum DataType
     {
-        None,
+        Invalid,
         Int,
         Float,
         Bool,
+        Void,
     }
 
     public class FunctionKeyComparer : IEqualityComparer<(string, DataType[])>
@@ -45,7 +46,7 @@ namespace LScript
     {
         private Dictionary<string, (uint depth, DataType type)> varDic_;
         private Dictionary<uint, List<string>> scopeDic_;
-        private Dictionary<(string n, DataType[] p), uint> functionDic_;
+        private Dictionary<(string n, DataType[] p), (uint p,DataType r)> functionDic_;
         private uint stackSize_;
         private uint scopeDepth_;
 
@@ -53,7 +54,7 @@ namespace LScript
         {
             varDic_ = new Dictionary<string, (uint depth, DataType type)>();
             scopeDic_ = new Dictionary<uint, List<string>>();
-            functionDic_ = new Dictionary<(string n, DataType[] p), uint>(new FunctionKeyComparer());
+            functionDic_ = new Dictionary<(string n, DataType[] p), (uint p, DataType r)>(new FunctionKeyComparer());
             stackSize_ = 0;
             scopeDepth_ = 0;
         }
@@ -68,9 +69,9 @@ namespace LScript
             }
         }
 
-        public void AddFunction(string identifier, DataType[] p, uint instructionPosition)
+        public void AddFunction(string identifier,DataType r, DataType[] p, uint instructionPosition)
         {
-            functionDic_[(identifier, p)] = instructionPosition;
+            functionDic_[(identifier, p)] = (instructionPosition,r);
         }
 
         public bool TryGetVariable(string identifier, out uint depth, out DataType type)
@@ -85,9 +86,9 @@ namespace LScript
             type = DataType.Int;
             return false;
         }
-        public bool TryGetFunction(string identifier, DataType[] p, out uint instructionPosition)
+        public bool TryGetFunction(string identifier, DataType[] p, out (uint p, DataType r) instructionData)
         {
-            if (functionDic_.TryGetValue((identifier, p), out instructionPosition))
+            if (functionDic_.TryGetValue((identifier, p), out instructionData))
             {
                 return true;
             }

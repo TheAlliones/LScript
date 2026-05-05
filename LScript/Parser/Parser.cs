@@ -4,6 +4,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Text;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 
 namespace LScript
 {
@@ -37,6 +38,9 @@ namespace LScript
 
         private ASTNode? ParseDef()
         {
+            Consume();
+            DataType returnType = GetDataType();
+            if (returnType == DataType.Invalid) return ParseError("Expected Return Type For Def");
             Consume();
             if (Get().type_ != TokenType.Identifier) return ParseError("Expected Identifier For Def");
             string identifier = (string)Get().value_;
@@ -74,20 +78,32 @@ namespace LScript
             Consume();
             ASTNode? statement = ParseStatement();
             if (statement == null) return null;
+            ASTNode returnTypeNode = new ASTNode(ASTNodeType.Data, returnType, []);
             ASTNode paramTypesNode = new ASTNode(ASTNodeType.Data, paramTypes, []);
             ASTNode paramIdentsNode = new ASTNode(ASTNodeType.Data, paramIdents, []);
             if (statement.type_ == ASTNodeType.Block)
             {
-                ASTNode[] children = new ASTNode[statement.children_.Length + 2];
-                children[0] = paramTypesNode;
-                children[1] = paramIdentsNode;
+                ASTNode[] children = new ASTNode[statement.children_.Length + 3];
+                children[0] = returnTypeNode;
+                children[1] = paramTypesNode;
+                children[2] = paramIdentsNode;
                 for (int i = 0; i < statement.children_.Length; i++)
                 {
-                    children[i + 2] = statement.children_[i];
+                    children[i + 3] = statement.children_[i];
                 }
                 return new ASTNode(ASTNodeType.Def, identifier, children);
             }
-            return new ASTNode(ASTNodeType.Def, identifier, [paramTypesNode, paramIdentsNode, statement]);
+
+            return new ASTNode(ASTNodeType.Def, identifier, [returnTypeNode, paramTypesNode, paramIdentsNode, statement]);
+        }
+
+        private DataType GetDataType()
+        {
+            if (Get().type_ == TokenType.IntegerType) return DataType.Int;
+            if (Get().type_ == TokenType.FloatType) return DataType.Float;
+            if (Get().type_ == TokenType.BoolType) return DataType.Bool;
+            if (Get().type_ == TokenType.VoidType) return DataType.Void;
+            return DataType.Invalid;
         }
 
         private ASTNode? ParseStatement()
@@ -99,6 +115,10 @@ namespace LScript
             if (Get().type_ == TokenType.Identifier && Peek().type_ == TokenType.BracketOpen)
             {
                 return ParseFunction();
+            }
+            if (Get().type_ == TokenType.Return)
+            {
+                return ParseReturn();
             }
             if (Get().type_ == TokenType.Identifier && Peek().type_ == TokenType.Assignment)
             {
@@ -137,7 +157,7 @@ namespace LScript
             return new ASTNode(ASTNodeType.Block,0,statements.ToArray());
         }
 
-        private ASTNode? ParseFunction()
+        private ASTNode? ParseFunction(bool isExpression = false)
         {
             string identifier = (string)Get().value_;
             Consume(2);
@@ -160,9 +180,23 @@ namespace LScript
             }
             if (Get().type_ != TokenType.BracketClose) return ParseError("Expected Closing Brackets");
             Consume();
+            if (!isExpression)
+            {
+                if (Get().type_ != TokenType.LineEnd) return ParseError("Expected Line End");
+                Consume();
+            }
+            return new ASTNode(ASTNodeType.Function, identifier, expressions.ToArray());
+        }
+        private ASTNode? ParseReturn()
+        {
+            Consume(1);
+
+            ASTNode? expression = ParseExpression();
+            if (expression == null) return null;
+
             if (Get().type_ != TokenType.LineEnd) return ParseError("Expected Line End");
             Consume();
-            return new ASTNode(ASTNodeType.Function, identifier, expressions.ToArray());
+            return new ASTNode(ASTNodeType.Return, 0, [expression]);
         }
         private ASTNode? ParseAssignment()
         {
@@ -249,11 +283,15 @@ namespace LScript
 
         private ASTNode? ParseSingleExpression()
         {
-            if (Get().type_ == TokenType.Minus && Peek().type_ == TokenType.Integer)
+            if (Get().type_ == TokenType.Identifier && Peek().type_ == TokenType.BracketOpen)
+            {
+                return ParseFunction(true);
+            }
+            if (Get().type_ == TokenType.Minus && Peek().type_ == TokenType.IntegerValue)
             {
                 return ParseInteger();
             }
-            if (Get().type_ == TokenType.Minus && Peek().type_ == TokenType.Float)
+            if (Get().type_ == TokenType.Minus && Peek().type_ == TokenType.FloatValue)
             {
                 return ParseFloat();
             }
@@ -261,19 +299,19 @@ namespace LScript
             {
                 return ParseNegate();
             }
-            if (Get().type_ == TokenType.Integer)
+            if (Get().type_ == TokenType.IntegerValue)
             {
                 return ParseInteger();
             }
-            if (Get().type_ == TokenType.Float)
+            if (Get().type_ == TokenType.FloatValue)
             {
                 return ParseFloat();
             }
-            if (Get().type_ == TokenType.Bool)
+            if (Get().type_ == TokenType.BoolValue)
             {
                 return ParseBool();
             }
-            if (Get().type_ == TokenType.String)
+            if (Get().type_ == TokenType.StringValue)
             {
                 return ParseString();
             }
@@ -296,6 +334,10 @@ namespace LScript
             if (Get().type_ == TokenType.BoolType)
             {
                 return ParseCastBool();
+            }
+            if (Get().type_ == TokenType.ReadLine)
+            {
+                return ParseReadLine();
             }
             if (Get().type_ == TokenType.BracketOpen)
             {
@@ -385,6 +427,12 @@ namespace LScript
             ASTNode? expression = ParseSingleExpression();
             if (expression == null) return null;
             return new ASTNode(ASTNodeType.CastBool, 0, [expression]);
+        }
+
+        private ASTNode? ParseReadLine()
+        {
+            Consume();
+            return new ASTNode(ASTNodeType.Read, 0, []);
         }
 
         private ASTNode? ConstructOperatorExpression(TokenType type, ASTNode left, ASTNode right)

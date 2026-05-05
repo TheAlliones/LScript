@@ -25,6 +25,7 @@ namespace LScript
         And,
         Or,
         Print,
+        Read,
         If,
         Block,
         Assignment,
@@ -39,6 +40,7 @@ namespace LScript
         CastBool,
         Def,
         Function,
+        Return,
         String, // TODO: Reimplement String
     }
 }
