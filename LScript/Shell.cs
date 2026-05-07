@@ -37,7 +37,16 @@ public class Shell
             if (nodes == null) continue;
             uint[]? program = compiler.Compile(nodes);
             if (program == null) continue;
-            Console.WriteLine(string.Join(", ", program));
+
+            using (var fs = new FileStream("program.bin", FileMode.Create, FileAccess.Write))
+            using (var bw = new BinaryWriter(fs))
+            {
+                foreach (uint value in program)
+                {
+                    bw.Write(value);
+                }
+            }
+
             long msStart = Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1000);
 
 
@@ -49,5 +58,24 @@ public class Shell
             Console.WriteLine("Execution Time: " + ((msEnd - msStart) / 1000f).ToString("G", CultureInfo.InvariantCulture) + " s");
         }
 
+    }
+
+    private static void Test()
+    {
+        long msStart = Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1000);
+
+        int a = 10000000;
+        int b = 3;
+        int c = 0;
+
+        while (a > 0)
+        {
+            c = c + b * 2;
+            a = a - 1;
+        }
+
+        long msEnd = Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1000);
+
+        Console.WriteLine("Execution Time: " + ((msEnd - msStart) / 1000f).ToString("G", CultureInfo.InvariantCulture) + " s");
     }
 }

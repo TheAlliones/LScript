@@ -21,8 +21,8 @@ namespace LScript
         Jump,
         JumpIfNot,
         JumpStack,
-        PlusF,
         PlusI,
+        PlusF,
         MinusI,
         MinusF,
         MultiplyI,
@@ -91,6 +91,7 @@ namespace LScript
             {
                 //PrintStack();
                 uint instruction = instructions_[instructionPtr*2];
+
                 uint instructionParameter = instructions_[instructionPtr * 2+1];
                 instructionPtr++;
 
@@ -167,6 +168,7 @@ namespace LScript
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void StackPush(ref uint parameter)
         {
+            Console.WriteLine(parameter);
             stack_[stackPtr_] = parameter;
             stackPtr_++;
         }
