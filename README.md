@@ -81,7 +81,7 @@ LScript currently supports:
 | Variables | Variables with inferred types |
 | Arithmetic | Addition, subtraction, multiplication, division and modulo |
 | Comparisons | Equality and relational operators |
-| Logical operators | AND (`&&`) and OR (`||`) |
+| Logical operators | AND (`&&`) and OR (`\|\|`) |
 | Conditionals | `if` statements |
 | Loops | `while` loops |
 | Type casting | Conversions between supported data types |
